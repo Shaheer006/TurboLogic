@@ -1,0 +1,77 @@
+# ============================================================================
+# TurboDSL v1.0 - 2026 FIA Formula 1 Autonomous Race Strategy & Safety Rules
+# Project Name: TurboLogic 
+# (SE314 Software Construction - Assignment #2)
+#
+# Rule Types:
+#   SAFETY   -> Hard physical & FIA regulatory invariants (can VETO strategies)
+#   STRATEGY -> Tactical pit, weather, energy, and radio-fusion directives
+# ============================================================================
+
+# --- 1. REGULATORY & PHYSICAL SAFETY INVARIANTS -----------------------------
+
+RULE "PitLaneClosedVeto" TYPE SAFETY PRIORITY 100:
+WHEN track.pit_open == false
+THEN VETO("PIT_CALL") AND RADIO("Pit lane closed by Race Control, stay out")
+
+RULE "FuelSampleReserveInvariant" TYPE SAFETY PRIORITY 98:
+WHEN fuel.kg < (race.laps_left * fuel.burn_per_lap) + 1.2
+THEN ENFORCE("LIFT_AND_COAST") AND VETO("PUSH_MODE") AND RADIO("Fuel critical for 1L FIA sample, lift and coast 100m")
+
+RULE "CriticalPunctureFusionAbort" TYPE SAFETY PRIORITY 97:
+WHEN (radio.tag == "VIBRATION_SEVERE" OR radio.tag == "PUNCTURE") AND tire.pressure_psi <= 17.5 AND track.pit_open == true
+THEN ENFORCE("EMERGENCY_PIT") AND PROPOSE_PIT("PUNCTURE_ABORT", "FRESH_SET") AND RADIO("Telemetry confirms pressure drop, box immediately slow speed")
+
+RULE "MandatoryStintCapInvariant" TYPE SAFETY PRIORITY 96:
+WHEN tire.stint_cap > 0 AND tire.laps_on_set >= tire.stint_cap - 1 AND track.pit_open == true
+THEN ENFORCE("MANDATORY_PIT") AND PROPOSE_PIT("STINT_CAP_LIMIT", "NEXT_AVAILABLE") AND RADIO("Pirelli mandatory stint cap reached, box this lap")
+
+RULE "MandatoryTwoCompoundCompliance" TYPE SAFETY PRIORITY 95:
+WHEN race.is_wet_race == false AND tire.dry_compounds_used < 2 AND race.laps_left <= 4 AND track.pit_open == true
+THEN ENFORCE("MANDATORY_PIT") AND PROPOSE_PIT("TWO_COMPOUND_RULE", "ALTERNATE_DRY") AND RADIO("Box this lap for second dry compound to satisfy FIA rule")
+
+RULE "WetWeatherBoostAndAeroLockout" TYPE SAFETY PRIORITY 94:
+WHEN track.wetness >= 30 OR track.low_grip == true
+THEN VETO("BOOST_MODE") AND ENFORCE("LOW_GRIP_AERO_ONLY") AND RADIO("Low grip conditions, Boost banned and Active Aero restricted")
+
+# --- 2. NEUTRALIZATION & WEATHER CROSSOVER STRATEGY -------------------------
+
+RULE "RedFlagFreeCompoundChange" TYPE STRATEGY PRIORITY 92:
+WHEN track.flag == "RED" AND tire.laps_on_set >= 8
+THEN PROPOSE_PIT("RED_FLAG_SWAP", "FRESH_OPTIMAL") AND RADIO("Red flag suspension, prepare free tyre swap in pit lane")
+
+RULE "WetCrossoverToIntermediates" TYPE STRATEGY PRIORITY 89:
+WHEN track.pit_open == true AND tire.compound IN ["SOFT", "MEDIUM", "HARD"] AND (track.wetness >= 35 OR (radio.tag == "RAIN_HEAVY" AND telemetry.sector_loss_sec >= 1.8))
+THEN PROPOSE_PIT("WET_CROSSOVER", "INTERMEDIATE") AND RADIO("Wet crossover reached, box this lap for Intermediates")
+
+RULE "SafetyCarCheapStopWindow" TYPE STRATEGY PRIORITY 88:
+WHEN (track.flag == "SC" OR track.flag == "VSC") AND track.pit_open == true AND tire.wear >= 45 AND race.laps_left >= 6
+THEN PROPOSE_PIT("SC_CHEAP_STOP", "HARD") AND RADIO("Safety Car cheap pit window open, box this lap for Hards")
+
+RULE "DryCrossoverToSlicks" TYPE STRATEGY PRIORITY 85:
+WHEN track.pit_open == true AND tire.compound IN ["INTERMEDIATE", "WET"] AND track.wetness <= 18 AND telemetry.dry_line_formed == true AND tire.carcass_temp >= 102
+THEN PROPOSE_PIT("DRY_CROSSOVER", "MEDIUM") AND RADIO("Dry line formed and inters overheating, box for Mediums")
+
+# --- 3. TACTICAL PIT & TRACK POSITION STRATEGY ------------------------------
+
+RULE "CleanAirUndercutAttack" TYPE STRATEGY PRIORITY 82:
+WHEN track.flag == "GREEN" AND track.pit_open == true AND race.gap_ahead <= 2.3 AND tire.wear >= 65 AND race.rejoin_traffic == false AND tire.compound != "HARD"
+THEN PROPOSE_PIT("UNDERCUT", "HARD") AND RADIO("Car ahead in range with clean air exit, box to undercut")
+
+RULE "RivalTrafficOvercutExtension" TYPE STRATEGY PRIORITY 80:
+WHEN track.flag == "GREEN" AND race.rival_just_pitted == true AND race.rival_in_traffic == true AND tire.wear < 72 AND telemetry.lap_delta <= 0.35
+THEN HOLD_POSITION("OVERCUT_PUSH") AND SET_MODE("PUSH_MODE") AND RADIO("Rival rejoined in traffic, stay out and push for overcut")
+
+# --- 4. 2026 POWER UNIT, ENERGY & RADIO CROSS-VERIFICATION ------------------
+
+RULE "OvertakeModeDeployment" TYPE STRATEGY PRIORITY 78:
+WHEN race.gap_ahead <= 1.0 AND track.flag == "GREEN" AND track.low_grip == false AND ers.battery_pct >= 45 AND NOT (fuel.saving_active == true)
+THEN SET_MODE("OVERTAKE_MODE") AND RADIO("Inside one second at detection, Overtake Mode authorized on straight")
+
+RULE "RadioGrainingTelemetryCrossCheck" TYPE STRATEGY PRIORITY 76:
+WHEN radio.tag == "GRAINING" AND tire.carcass_temp < 105 AND telemetry.lap_delta <= 0.45 AND tire.wear < 70
+THEN HOLD_POSITION("MANAGE_GRAINING") AND RADIO("Telemetry shows healthy pace and temps, stay out and manage graining")
+
+RULE "ERSBatteryHarvestMode" TYPE STRATEGY PRIORITY 74:
+WHEN ers.battery_pct <= 22 AND race.gap_behind >= 2.2 AND track.flag == "GREEN"
+THEN SET_MODE("RECHARGE_SUPER_CLIP") AND RADIO("Battery low with safe gap behind, engage super-clipping recharge")

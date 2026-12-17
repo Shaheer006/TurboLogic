@@ -1,0 +1,181 @@
+{
+  "baseline_car_state": {
+    "track": {
+      "pit_open": true,
+      "wetness": 0,
+      "low_grip": false,
+      "flag": "GREEN"
+    },
+    "fuel": {
+      "kg": 42.0,
+      "burn_per_lap": 1.6,
+      "saving_active": false
+    },
+    "race": {
+      "laps_left": 20,
+      "is_wet_race": false,
+      "gap_ahead": 3.5,
+      "gap_behind": 3.5,
+      "rejoin_traffic": false,
+      "rival_just_pitted": false,
+      "rival_in_traffic": false
+    },
+    "radio": {
+      "tag": "NONE"
+    },
+    "tire": {
+      "pressure_psi": 22.0,
+      "stint_cap": 0,
+      "laps_on_set": 10,
+      "dry_compounds_used": 2,
+      "compound": "MEDIUM",
+      "wear": 35,
+      "carcass_temp": 94
+    },
+    "telemetry": {
+      "sector_loss_sec": 0.1,
+      "dry_line_formed": true,
+      "lap_delta": 0.1
+    },
+    "ers": {
+      "battery_pct": 65
+    }
+  },
+  "lap_scenarios": [
+    {
+      "id": "S01_CleanAirUndercut",
+      "lap": 24,
+      "note": "Worn Mediums within undercut range and clean pit exit",
+      "overrides": {
+        "race": { "gap_ahead": 1.8, "rejoin_traffic": false },
+        "tire": { "wear": 68, "compound": "MEDIUM" }
+      }
+    },
+    {
+      "id": "S02_CleanOvercutExtension",
+      "lap": 27,
+      "note": "Rival boxed into midfield traffic while our tyres still have pace",
+      "overrides": {
+        "race": { "rival_just_pitted": true, "rival_in_traffic": true },
+        "tire": { "wear": 58 },
+        "telemetry": { "lap_delta": 0.22 }
+      }
+    },
+    {
+      "id": "S03_FuelVetoBlocksOvercutPush",
+      "lap": 39,
+      "note": "Overcut wants PUSH_MODE but low fuel safety invariant vetoes it",
+      "overrides": {
+        "fuel": { "kg": 28.0 },
+        "race": { "rival_just_pitted": true, "rival_in_traffic": true },
+        "tire": { "wear": 58 },
+        "telemetry": { "lap_delta": 0.22 }
+      }
+    },
+    {
+      "id": "S04_PitClosedVetoesRedFlagSwap",
+      "lap": 31,
+      "note": "Red flag triggers tyre swap call but closed pit lane vetoes pit entry",
+      "overrides": {
+        "track": { "pit_open": false, "flag": "RED" },
+        "tire": { "laps_on_set": 12 }
+      }
+    },
+    {
+      "id": "S05_RedFlagFreeSwapAllowed",
+      "lap": 32,
+      "note": "Red flag suspension with pit lane open allows free compound swap",
+      "overrides": {
+        "track": { "pit_open": true, "flag": "RED" },
+        "tire": { "laps_on_set": 14 }
+      }
+    },
+    {
+      "id": "S06_PunctureRadioTelemetryFusion",
+      "lap": 19,
+      "note": "Driver calls puncture and pressure sensor confirms rapid drop",
+      "overrides": {
+        "radio": { "tag": "PUNCTURE" },
+        "tire": { "pressure_psi": 15.8 }
+      }
+    },
+    {
+      "id": "S07_QatarMandatoryStintCap",
+      "lap": 26,
+      "note": "Approaching Pirelli 27-lap mandatory maximum stint cap",
+      "overrides": {
+        "tire": { "stint_cap": 27, "laps_on_set": 26 }
+      }
+    },
+    {
+      "id": "S08_MandatoryTwoCompoundRule",
+      "lap": 54,
+      "note": "Dry race with 3 laps left and only one slick compound used so far",
+      "overrides": {
+        "race": { "is_wet_race": false, "laps_left": 3 },
+        "tire": { "dry_compounds_used": 1 },
+        "fuel": { "kg": 12.0 }
+      }
+    },
+    {
+      "id": "S09_WetCrossoverAndBoostLockout",
+      "lap": 18,
+      "note": "Heavy rain triggers low-grip Boost lockout and Intermediate crossover",
+      "overrides": {
+        "track": { "wetness": 42, "low_grip": true },
+        "tire": { "compound": "SOFT" },
+        "radio": { "tag": "RAIN_HEAVY" },
+        "telemetry": { "sector_loss_sec": 2.3 }
+      }
+    },
+    {
+      "id": "S10_SafetyCarCheapStop",
+      "lap": 29,
+      "note": "Safety Car deployed with tyres past 45 percent wear",
+      "overrides": {
+        "track": { "flag": "SC" },
+        "tire": { "wear": 52 },
+        "race": { "laps_left": 15 }
+      }
+    },
+    {
+      "id": "S11_DryLineCrossoverToSlicks",
+      "lap": 41,
+      "note": "Track drying with dry line formed and Intermediates overheating",
+      "overrides": {
+        "track": { "wetness": 14 },
+        "tire": { "compound": "INTERMEDIATE", "carcass_temp": 106 },
+        "telemetry": { "dry_line_formed": true }
+      }
+    },
+    {
+      "id": "S12_OvertakeModeAttack",
+      "lap": 46,
+      "note": "Within 1.0s detection gap with healthy ERS battery on dry track",
+      "overrides": {
+        "race": { "gap_ahead": 0.72 },
+        "ers": { "battery_pct": 68 },
+        "fuel": { "saving_active": false }
+      }
+    },
+    {
+      "id": "S13_RadioGrainingCrossCheck",
+      "lap": 15,
+      "note": "Driver reports graining but telemetry confirms healthy temps and pace",
+      "overrides": {
+        "radio": { "tag": "GRAINING" },
+        "tire": { "carcass_temp": 97, "wear": 48 },
+        "telemetry": { "lap_delta": 0.28 }
+      }
+    },
+    {
+      "id": "S14_ERSBatterySuperClip",
+      "lap": 36,
+      "note": "Low hybrid battery with safe gap behind triggers super-clipping recharge",
+      "overrides": {
+        "ers": { "battery_pct": 18 },
+        "race": { "gap_behind": 3.1 }
+      }
+    }
+  ]
+}

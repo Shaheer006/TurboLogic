@@ -1,0 +1,15 @@
+# Maven build output
+target/
+
+# IntelliJ IDEA
+.idea/
+*.iml
+
+# Environment secrets
+.env
+
+# OS metadata
+.DS_Store
+
+# Compiled Java classes
+*.class
