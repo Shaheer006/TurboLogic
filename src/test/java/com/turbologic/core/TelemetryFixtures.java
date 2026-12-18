@@ -27,6 +27,15 @@ final class TelemetryFixtures {
         return (List<Map<String, Object>>) load().get("lap_scenarios");
     }
 
+    /** Returns the nested overrides of the scenario with the given id. */
+    static Map<String, Object> overridesOf(String scenarioId) {
+        return scenarios().stream()
+                .filter(scenario -> scenario.get("id").equals(scenarioId))
+                .map(scenario -> asMap(scenario.get("overrides")))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("No scenario " + scenarioId));
+    }
+
     @SuppressWarnings("unchecked")
     static Map<String, Object> asMap(Object value) {
         return (Map<String, Object>) value;
