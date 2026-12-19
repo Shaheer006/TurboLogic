@@ -7,14 +7,15 @@
     --border-strong: #2d384b;
 
     --ink-primary: #edf1f7;
-    --ink-secondary: #98a4b7;
-    --ink-muted: #667387;
+    --ink-secondary: #b8c4d6;
+    --ink-muted: #94a3b8;
 
     --f1-red: #e10600;
     --f1-red-bg: #260d10;
     --f1-red-border: #8c1d1d;
+    --danger-text: #ff6b66;
 
-    --ok-green: #2ea043;
+    --ok-green: #3fb950;
     --warn-amber: #f5c518;
     --wet-blue: #2f81f7;
     --hard-white: #e8edf2;
@@ -51,7 +52,7 @@ html, body {
 
 .text-ok { color: var(--ok-green); }
 .text-warn { color: var(--warn-amber); }
-.text-danger { color: var(--f1-red); }
+.text-danger { color: var(--danger-text); }
 .text-muted { color: var(--ink-muted); }
 
 /* --- Top Pit-Wall Shell --- */
@@ -164,7 +165,7 @@ html, body {
 
 .flag-green { background: #12291a; color: var(--ok-green); border: 1px solid #225431; }
 .flag-sc, .flag-vsc { background: #2c240a; color: var(--warn-amber); border: 1px solid #6b5610; }
-.flag-red { background: var(--f1-red-bg); color: var(--f1-red); border: 1px solid var(--f1-red-border); }
+.flag-red { background: var(--f1-red-bg); color: var(--danger-text); border: 1px solid var(--f1-red-border); }
 
 /* --- Tab Panels --- */
 .tab-panel {
@@ -586,7 +587,7 @@ html, body {
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.08em;
-    color: #ff4d48;
+    color: var(--danger-text);
     margin-bottom: 3px;
 }
 
@@ -680,7 +681,7 @@ html, body {
 .ctrl-btn.active-danger {
     background: var(--f1-red-bg);
     border-color: var(--f1-red);
-    color: #ff4d48;
+    color: var(--danger-text);
 }
 
 .car-count-control {
@@ -778,8 +779,12 @@ html, body {
 }
 
 .timing-table tbody tr.selected-row {
-    background: #1c2434;
-    border-left: 2px solid var(--f1-red);
+    background: #1d2638;
+}
+
+.timing-table tbody tr.selected-row td:first-child {
+    color: var(--danger-text);
+    font-weight: 700;
 }
 
 /* Charts Row */
