@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TurboLogic · Silverstone Pit-Wall Control</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div class="pitwall-shell">
+    <!-- Top Telemetry Bar -->
+    <header class="topbar">
+        <div class="brand-group">
+            <span class="brand-stripe" aria-hidden="true"></span>
+            <span class="brand-title">TURBOLOGIC</span>
+            <span class="brand-sub">SILVERSTONE GP · 2026 FIA ENGINE</span>
+        </div>
+
+        <nav class="tab-nav" role="tablist" aria-label="Pit-Wall Views">
+            <button id="tab-btn-live" class="tab-btn active" role="tab" aria-selected="true" data-tab="live">
+                1 · LIVE TRACK &amp; AGENTIC LOOP
+            </button>
+            <button id="tab-btn-studio" class="tab-btn" role="tab" aria-selected="false" data-tab="studio">
+                2 · TELEMETRY &amp; RULE STUDIO
+            </button>
+        </nav>
+
+        <div class="status-strip">
+            <div class="status-item">
+                <span class="status-label">FLAG</span>
+                <span id="hdr-flag" class="flag-indicator flag-green">GREEN</span>
+            </div>
+            <div class="status-item">
+                <span class="status-label">PIT LANE</span>
+                <span id="hdr-pit" class="mono-val text-ok">OPEN</span>
+            </div>
+            <div class="status-item">
+                <span class="status-label">WETNESS</span>
+                <span id="hdr-wetness" class="mono-val">0%</span>
+            </div>
+            <div class="status-item">
+                <span class="status-label">LINK</span>
+                <span id="hdr-stream" class="mono-val text-muted">CONNECTING</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- TAB 1: LIVE TRACK & AGENTIC LOOP -->
+    <main id="tab-live" class="tab-panel active">
+        <div class="live-grid">
+            <!-- Left: 3/4 3D Silverstone Circuit Canvas -->
+            <section class="track-viewport" aria-label="3D Silverstone Circuit">
+                <div class="track-hud-top">
+                    <div id="car-selector-bar" class="car-selector-bar" aria-label="Select Active Car"></div>
+                    <div class="camera-controls">
+                        <button id="btn-cam-iso" class="hud-btn active" type="button">3/4 VIEW</button>
+                        <button id="btn-cam-top" class="hud-btn" type="button">TOP VIEW</button>
+                    </div>
+                </div>
+
+                <div id="silverstone-canvas-host" class="canvas-host"></div>
+
+                <div class="track-hud-bottom">
+                    <span class="hud-meta">CIRCUIT: <strong class="mono-val">SILVERSTONE 5.891 KM</strong></span>
+                    <span class="hud-meta">WORKERS: <strong id="hud-worker-count" class="mono-val">4 ACTIVE</strong></span>
+                    <span class="hud-meta">CLICK ANY CAR TO INSPECT PIPELINE</span>
+                </div>
+            </section>
+
+            <!-- Right: 4-Stage Agentic Control Loop Pane -->
+            <aside class="pipeline-pane" aria-label="Selected Car Agentic Loop">
+                <div class="selected-car-header">
+                    <div class="car-identity">
+                        <span id="sel-compound-dot" class="compound-dot compound-medium"></span>
+                        <span id="sel-car-id" class="mono-val car-code">CAR-01</span>
+                        <span id="sel-driver-code" class="driver-code">VER</span>
+                    </div>
+                    <div class="car-lap-meta">
+                        <span id="sel-lap" class="mono-val">LAP 1 / 52</span>
+                        <span id="sel-track-state" class="state-tag">ON TRACK</span>
+                    </div>
+                </div>
+
+                <!-- Stage 1: PERCEIVE -->
+                <section class="stage-card">
+                    <div class="stage-head">
+                        <span class="stage-num">01</span>
+                        <h2 class="stage-title">PERCEIVE · TELEMETRY &amp; DRIVER RADIO</h2>
+                    </div>
+                    <div class="telemetry-mini-grid">
+                        <div class="metric-cell">
+                            <span class="metric-lbl">TIRE WEAR</span>
+                            <span id="p-wear" class="metric-val mono-val">0.0%</span>
+                        </div>
+                        <div class="metric-cell">
+                            <span class="metric-lbl">FUEL KG</span>
+                            <span id="p-fuel" class="metric-val mono-val">0.0 kg</span>
+                        </div>
+                        <div class="metric-cell">
+                            <span class="metric-lbl">ERS BATT</span>
+                            <span id="p-ers" class="metric-val mono-val">0%</span>
+                        </div>
+                        <div class="metric-cell">
+                            <span class="metric-lbl">PRESSURE</span>
+                            <span id="p-pressure" class="metric-val mono-val">22.0 psi</span>
+                        </div>
+                        <div class="metric-cell">
+                            <span class="metric-lbl">GAP AHEAD</span>
+                            <span id="p-gap" class="metric-val mono-val">0.00s</span>
+                        </div>
+                        <div class="metric-cell">
+                            <span class="metric-lbl">COMPOUND</span>
+                            <span id="p-compound" class="metric-val mono-val">MEDIUM</span>
+                        </div>
+                    </div>
+
+                    <form id="radio-form" class="radio-form">
+                        <input
+                                id="radio-input"
+                                type="text"
+                                class="radio-input"
+                                placeholder="Transmit driver radio (e.g., Front left puncture, losing pressure!)"
+                                autocomplete="off"
+                                maxlength="180">
+                        <button type="submit" class="btn-primary">SEND</button>
+                    </form>
+                </section>
+
+                <!-- Stage 2: REASON (GEMINI) -->
+                <section class="stage-card">
+                    <div class="stage-head stage-head-split">
+                        <div class="stage-head-left">
+                            <span class="stage-num">02</span>
+                            <h2 class="stage-title">REASON · GEMINI LAYER</h2>
+                        </div>
+                        <label class="toggle-wrap" title="Plug or unplug middle StrategyAdvisor live">
+                            <span class="toggle-lbl">ADVISOR</span>
+                            <input id="advisor-toggle" type="checkbox">
+                            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                        </label>
+                    </div>
+
+                    <div class="reason-grid">
+                        <div class="reason-row">
+                            <span class="kv-lbl">RADIO TAG</span>
+                            <span id="r-radio-tag" class="mono-val">NONE</span>
+                            <span id="r-radio-src" class="src-tag">FALLBACK · 0ms</span>
+                        </div>
+                        <div class="reason-row">
+                            <span class="kv-lbl">PROPOSAL</span>
+                            <span id="r-advisor-action" class="mono-val">BYPASSED</span>
+                            <span id="r-advisor-src" class="src-tag">DISABLED · 0ms</span>
+                        </div>
+                    </div>
+                    <p id="r-advisor-rationale" class="rationale-text">
+                        Middle StrategyAdvisor unplugged; TurboDSL safety &amp; strategy engine operating directly.
+                    </p>
+                </section>
+
+                <!-- Stage 3: VERIFY (TURBODSL GUARDRAIL) -->
+                <section class="stage-card">
+                    <div class="stage-head">
+                        <span class="stage-num">03</span>
+                        <h2 class="stage-title">VERIFY · TURBODSL GUARDRAIL</h2>
+                    </div>
+
+                    <div id="veto-alert-box" class="veto-banner hidden" role="alert">
+                        <div class="veto-banner-title">SAFETY VETO ACTIVE</div>
+                        <div id="veto-banner-body" class="veto-banner-body"></div>
+                    </div>
+
+                    <div class="rule-lists">
+                        <div class="rule-row">
+                            <span class="kv-lbl">SAFETY</span>
+                            <span id="v-safety-rules" class="mono-val rule-val">Nominal</span>
+                        </div>
+                        <div class="rule-row">
+                            <span class="kv-lbl">STRATEGY</span>
+                            <span id="v-strategy-rules" class="mono-val rule-val">Nominal</span>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Stage 4: ACT -->
+                <section class="stage-card">
+                    <div class="stage-head">
+                        <span class="stage-num">04</span>
+                        <h2 class="stage-title">ACT · PIT-WALL COMMAND &amp; RADIO</h2>
+                    </div>
+                    <div id="act-commands" class="act-list mono-val">HOLD TRACK POSITION · BALANCED</div>
+                    <div id="act-radio" class="engineer-radio">No engineer radio call this cycle.</div>
+                </section>
+            </aside>
+        </div>
+
+        <!-- Bottom Race-Control Console -->
+        <footer class="control-bar" aria-label="Race Control Actions">
+            <div class="control-group">
+                <span class="control-group-lbl">TRACK</span>
+                <button id="ctrl-rain" class="ctrl-btn" type="button" data-action="TOGGLE_RAIN">RAIN</button>
+                <button id="ctrl-sc" class="ctrl-btn" type="button" data-action="SAFETY_CAR">SAFETY CAR</button>
+                <button id="ctrl-pit" class="ctrl-btn" type="button" data-action="CLOSE_PIT">CLOSE PIT LANE</button>
+            </div>
+
+            <div class="control-group">
+                <span class="control-group-lbl">SELECTED CAR</span>
+                <button id="ctrl-fuel" class="ctrl-btn ctrl-warn" type="button" data-action="FUEL_CRITICAL">FUEL CRITICAL</button>
+                <button id="ctrl-puncture" class="ctrl-btn ctrl-danger" type="button" data-action="PUNCTURE">PUNCTURE</button>
+            </div>
+
+            <div class="control-group control-group-right">
+                <button id="ctrl-playpause" class="ctrl-btn" type="button" data-action="PLAY_PAUSE">PAUSE</button>
+                <label class="car-count-control">
+                    <span class="control-group-lbl">CARS</span>
+                    <select id="ctrl-car-count" class="car-count-select" aria-label="Active Car Count">
+                        <option value="2">2</option>
+                        <option value="3">3</option>
+                        <option value="4" selected>4</option>
+                        <option value="5">5</option>
+                        <option value="6">6</option>
+                        <option value="7">7</option>
+                        <option value="8">8</option>
+                    </select>
+                </label>
+            </div>
+        </footer>
+    </main>
+
+    <!-- TAB 2: TELEMETRY & RULE STUDIO (populated by telemetryStudio.js) -->
+    <main id="tab-studio" class="tab-panel" aria-label="Telemetry and TurboDSL Rule Studio">
+        <div id="studio-root" class="studio-grid"></div>
+    </main>
+</div>
+
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>
