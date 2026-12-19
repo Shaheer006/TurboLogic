@@ -29,7 +29,7 @@ function mountStudioLayout() {
         <!-- Top-Left: Live Multi-Car Timing Tower -->
         <section class="studio-panel">
             <div class="panel-header">
-                <span class="panel-title">LIVE TIMING TOWER · SILVERSTONE GP</span>
+                <span class="panel-title">LIVE TIMING TOWER · CLICK ANY CAR TO INSPECT CHARTS</span>
                 <span id="studio-active-cars-badge" class="mono-val text-muted">4 CARS</span>
             </div>
             <div class="panel-body">
@@ -54,7 +54,7 @@ function mountStudioLayout() {
         <!-- Top-Right: Live TurboDSL Rule Studio with Hot Reload -->
         <section class="studio-panel" style="grid-row: span 2;">
             <div class="panel-header">
-                <span class="panel-title">TURBODSL RULE STUDIO · HOT RELOAD</span>
+                <span class="panel-title">TURBODSL RULE STUDIO · EDIT &amp; HOT-RELOAD FIA RULES LIVE</span>
                 <div style="display:flex;align-items:center;gap:8px;">
                     <span id="rule-count-label" class="mono-val text-muted">15 RULES</span>
                     <button id="btn-rules-refresh" class="ctrl-btn" type="button">RESET</button>

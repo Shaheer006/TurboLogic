@@ -39,11 +39,11 @@ public final class SilverstoneTelemetrySimulator {
     /** Maximum supported active car count. */
     public static final int MAX_CARS = 8;
 
-    private static final double BASE_PROGRESS_PER_TICK = 0.085;
+    private static final double BASE_PROGRESS_PER_TICK = 0.015;
     private static final double SC_PROGRESS_MULTIPLIER = 0.55;
     private static final double WET_PROGRESS_MULTIPLIER = 0.88;
     private static final double RED_FLAG_PROGRESS_MULTIPLIER = 0.0;
-    private static final int PIT_LANE_DURATION_TICKS = 3;
+    private static final int PIT_LANE_DURATION_TICKS = 10;
 
     private static final List<CarProfile> GRID_PROFILES = List.of(
             new CarProfile("CAR-01", "VER", TireCompound.MEDIUM, 0.42, 1.62),

@@ -37,6 +37,8 @@ const el = {
     selDriverCode: document.getElementById('sel-driver-code'),
     selLap: document.getElementById('sel-lap'),
     selTrackState: document.getElementById('sel-track-state'),
+    agentNarrative: document.getElementById('agent-narrative'),
+    ctrlCarTargetLbl: document.getElementById('ctrl-car-target-lbl'),
 
     pWear: document.getElementById('p-wear'),
     pFuel: document.getElementById('p-fuel'),
@@ -92,6 +94,9 @@ function setupTabs() {
             });
             el.tabLive.classList.toggle('active', target === 'live');
             el.tabStudio.classList.toggle('active', target === 'studio');
+            if (target === 'live') {
+                setTimeout(() => state.trackView?.resize(), 20);
+            }
             if (target === 'studio' && state.studioModule && state.studioModule.onActivated) {
                 state.studioModule.onActivated(state.latestFrame, state.selectedCarId);
             }
@@ -131,6 +136,18 @@ function setupControls() {
         await postJson('/api/radio', {
             carId: state.selectedCarId,
             rawText
+        });
+    });
+
+    // Quick 1-click driver radio presets
+    document.querySelectorAll('.preset-link').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+            const rawText = btn.dataset.radio;
+            if (!rawText) return;
+            await postJson('/api/radio', {
+                carId: state.selectedCarId,
+                rawText
+            });
         });
     });
 
@@ -334,6 +351,9 @@ function renderAgenticPipeline(car, middleAdvisorEnabled) {
     el.selLap.textContent = `LAP ${car.lap} / 52`;
     el.selTrackState.textContent = car.inPit ? 'IN PIT LANE' : 'ON TRACK';
     el.selTrackState.className = `state-tag ${car.inPit ? 'in-pit' : ''}`;
+    if (el.ctrlCarTargetLbl) {
+        el.ctrlCarTargetLbl.textContent = `INJECT ON ${car.driverCode}`;
+    }
 
     // Stage 1: Perceive
     el.pWear.textContent = `${wear.toFixed(1)}%`;
@@ -367,8 +387,34 @@ function renderAgenticPipeline(car, middleAdvisorEnabled) {
     const activeVetoes = report.activeVetoes || [];
     const vetoedActions = report.vetoedActions || [];
 
-    el.vSafetyRules.textContent = safetyRules.length ? safetyRules.join(', ') : 'Nominal (0 triggered)';
-    el.vStrategyRules.textContent = strategyRules.length ? strategyRules.join(', ') : 'Nominal (0 triggered)';
+    el.vSafetyRules.textContent = safetyRules.length ? safetyRules.join(', ') : 'All 6 FIA safety checks clear';
+    el.vStrategyRules.textContent = strategyRules.length ? strategyRules.join(', ') : 'No tactical override needed';
+
+    // Plain-English live Agentic summary banner
+    if (el.agentNarrative) {
+        if (vetoedActions.length > 0) {
+            const v = vetoedActions[0];
+            el.agentNarrative.textContent =
+                `SAFETY VETO on ${car.driverCode}: ${v.blockedByVeto} blocked ${v.actionType} from ${v.ruleName} — unsafe move prevented.`;
+            el.agentNarrative.className = 'agent-narrative state-veto';
+        } else if (activeVetoes.length > 0) {
+            el.agentNarrative.textContent =
+                `GUARDRAIL ACTIVE on ${car.driverCode}: ${safetyRules.join(', ')} enforces [${activeVetoes.join(', ')}] veto.`;
+            el.agentNarrative.className = 'agent-narrative state-veto';
+        } else if (safetyRules.length > 0 || strategyRules.length > 0) {
+            const triggered = [...safetyRules, ...strategyRules].join(', ');
+            el.agentNarrative.textContent =
+                `AUTONOMOUS ACTION on ${car.driverCode}: Verified ${triggered} — executing approved pit-wall command.`;
+            el.agentNarrative.className = 'agent-narrative state-action';
+        } else {
+            const advisorNote = advisor.enabled
+                ? `Advisor suggests ${advisor.recommendedAction}.`
+                : 'Flip ADVISOR on to enable AI commentary, or trigger a scenario below.';
+            el.agentNarrative.textContent =
+                `${car.driverCode} cruising on Lap ${car.lap} (${compound}, ${wear.toFixed(0)}% wear) — all FIA checks clear. ${advisorNote}`;
+            el.agentNarrative.className = 'agent-narrative';
+        }
+    }
 
     if (activeVetoes.length > 0 || vetoedActions.length > 0) {
         const lines = [];

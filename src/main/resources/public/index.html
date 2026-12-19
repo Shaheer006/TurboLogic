@@ -84,6 +84,11 @@
                     </div>
                 </div>
 
+                <!-- Plain-English Live Agentic Summary -->
+                <div id="agent-narrative" class="agent-narrative">
+                    Monitoring live Silverstone telemetry; waiting for first control cycle...
+                </div>
+
                 <!-- Stage 1: PERCEIVE -->
                 <section class="stage-card">
                     <div class="stage-head">
@@ -122,12 +127,20 @@
                                 id="radio-input"
                                 type="text"
                                 class="radio-input"
-                                placeholder="Transmit driver radio (e.g., Front left puncture, losing pressure!)"
+                                placeholder="Type driver radio or pick a quick call below..."
                                 autocomplete="off"
                                 maxlength="180">
                         <button type="submit" class="btn-primary">SEND</button>
                     </form>
+                    <div class="radio-presets" aria-label="Quick Driver Radio Calls">
+                        <span class="preset-lbl">QUICK RADIO:</span>
+                        <button type="button" class="preset-link" data-radio="Rear left puncture, losing pressure fast!">Puncture</button>
+                        <button type="button" class="preset-link" data-radio="Heavy rain at Maggotts, need intermediates!">Heavy rain</button>
+                        <button type="button" class="preset-link" data-radio="Front tyres graining through Copse">Graining</button>
+                    </div>
                 </section>
+
+                <div class="stage-arrow" aria-hidden="true">↓</div>
 
                 <!-- Stage 2: REASON (GEMINI) -->
                 <section class="stage-card">
@@ -160,6 +173,8 @@
                     </p>
                 </section>
 
+                <div class="stage-arrow" aria-hidden="true">↓</div>
+
                 <!-- Stage 3: VERIFY (TURBODSL GUARDRAIL) -->
                 <section class="stage-card">
                     <div class="stage-head">
@@ -175,14 +190,16 @@
                     <div class="rule-lists">
                         <div class="rule-row">
                             <span class="kv-lbl">SAFETY</span>
-                            <span id="v-safety-rules" class="mono-val rule-val">Nominal</span>
+                            <span id="v-safety-rules" class="mono-val rule-val">All 6 FIA safety checks clear</span>
                         </div>
                         <div class="rule-row">
                             <span class="kv-lbl">STRATEGY</span>
-                            <span id="v-strategy-rules" class="mono-val rule-val">Nominal</span>
+                            <span id="v-strategy-rules" class="mono-val rule-val">No tactical override needed</span>
                         </div>
                     </div>
                 </section>
+
+                <div class="stage-arrow" aria-hidden="true">↓</div>
 
                 <!-- Stage 4: ACT -->
                 <section class="stage-card">
@@ -206,7 +223,7 @@
             </div>
 
             <div class="control-group">
-                <span class="control-group-lbl">SELECTED CAR</span>
+                <span id="ctrl-car-target-lbl" class="control-group-lbl">INJECT ON VER</span>
                 <button id="ctrl-fuel" class="ctrl-btn ctrl-warn" type="button" data-action="FUEL_CRITICAL">FUEL CRITICAL</button>
                 <button id="ctrl-puncture" class="ctrl-btn ctrl-danger" type="button" data-action="PUNCTURE">PUNCTURE</button>
             </div>

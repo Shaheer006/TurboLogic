@@ -56,7 +56,7 @@ public final class PitWallServer implements AutoCloseable {
     /** Default HTTP port when {@code TURBOLOGIC_PORT} is unset. */
     public static final int DEFAULT_PORT = 7070;
 
-    private static final long BROADCAST_INTERVAL_MS = 200L;
+    private static final long BROADCAST_INTERVAL_MS = 120L;
 
     private final ReentrantLock lifecycleLock = new ReentrantLock();
     private final RaceControlStore raceStore;
