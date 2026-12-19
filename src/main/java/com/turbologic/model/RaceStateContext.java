@@ -125,7 +125,9 @@ public final class RaceStateContext {
      */
     public Map<String, Object> asMap() {
         assert checkRep();
-        return fields;
+        Map<String, Object> result = fields;
+        assert checkRep();
+        return result;
     }
 
     /**
@@ -140,7 +142,9 @@ public final class RaceStateContext {
     @Override
     public boolean equals(Object other) {
         assert checkRep();
-        return other instanceof RaceStateContext that && fields.equals(that.fields);
+        boolean result = other instanceof RaceStateContext that && fields.equals(that.fields);
+        assert checkRep();
+        return result;
     }
 
     /**
@@ -154,7 +158,9 @@ public final class RaceStateContext {
     @Override
     public int hashCode() {
         assert checkRep();
-        return fields.hashCode();
+        int result = fields.hashCode();
+        assert checkRep();
+        return result;
     }
 
     /**
@@ -168,7 +174,9 @@ public final class RaceStateContext {
     @Override
     public String toString() {
         assert checkRep();
-        return "RaceStateContext" + fields;
+        String result = "RaceStateContext" + fields;
+        assert checkRep();
+        return result;
     }
 
     private boolean checkRep() {

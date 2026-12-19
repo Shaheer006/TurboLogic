@@ -58,7 +58,9 @@ public final class TelemetryRecord {
      */
     public String getCarId() {
         assert checkRep();
-        return carId;
+        String result = carId;
+        assert checkRep();
+        return result;
     }
 
     /**
@@ -71,7 +73,9 @@ public final class TelemetryRecord {
      */
     public int getLap() {
         assert checkRep();
-        return lap;
+        int result = lap;
+        assert checkRep();
+        return result;
     }
 
     /**
@@ -84,7 +88,9 @@ public final class TelemetryRecord {
      */
     public RaceStateContext getState() {
         assert checkRep();
-        return state;
+        RaceStateContext result = state;
+        assert checkRep();
+        return result;
     }
 
     /**
@@ -99,8 +105,10 @@ public final class TelemetryRecord {
     @Override
     public boolean equals(Object other) {
         assert checkRep();
-        return other instanceof TelemetryRecord that
+        boolean result = other instanceof TelemetryRecord that
                 && lap == that.lap && carId.equals(that.carId) && state.equals(that.state);
+        assert checkRep();
+        return result;
     }
 
     /**
@@ -114,7 +122,9 @@ public final class TelemetryRecord {
     @Override
     public int hashCode() {
         assert checkRep();
-        return Objects.hash(carId, lap, state);
+        int result = Objects.hash(carId, lap, state);
+        assert checkRep();
+        return result;
     }
 
     /**
@@ -128,7 +138,9 @@ public final class TelemetryRecord {
     @Override
     public String toString() {
         assert checkRep();
-        return "TelemetryRecord[car=" + carId + ", lap=" + lap + ", " + state + "]";
+        String result = "TelemetryRecord[car=" + carId + ", lap=" + lap + ", " + state + "]";
+        assert checkRep();
+        return result;
     }
 
     private boolean checkRep() {

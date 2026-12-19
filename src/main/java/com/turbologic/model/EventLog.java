@@ -113,7 +113,9 @@ public final class EventLog {
      */
     public List<Entry> entries() {
         assert checkRep();
-        return entries;
+        List<Entry> result = entries;
+        assert checkRep();
+        return result;
     }
 
     /**
@@ -148,7 +150,9 @@ public final class EventLog {
      */
     public int size() {
         assert checkRep();
-        return entries.size();
+        int result = entries.size();
+        assert checkRep();
+        return result;
     }
 
     private boolean checkRep() {
