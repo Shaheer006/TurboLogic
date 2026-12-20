@@ -59,7 +59,7 @@ public final class CarAgentPool implements AutoCloseable {
     public static final int DEFAULT_CARS = 4;
 
     /** Default delay between consecutive ticks per car worker in milliseconds. */
-    public static final long DEFAULT_TICK_INTERVAL_MS = 250L;
+    public static final long DEFAULT_TICK_INTERVAL_MS = 100L;
 
     private static final long MIN_TICK_INTERVAL_MS = 10L;
 

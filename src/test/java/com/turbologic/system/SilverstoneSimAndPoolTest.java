@@ -121,9 +121,18 @@ class SilverstoneSimAndPoolTest {
         assertTrue(punctureReport.triggeredSafetyRules().contains("CriticalPunctureFusionAbort"));
 
         simulator.applyApprovedActions("CAR-02", punctureReport);
-        CarTickResult postPitTick = simulator.advanceCarTick("CAR-02");
-        assertTrue(postPitTick.inPit(), "Approved emergency pit must place car into pit lane");
-        assertEquals(0.0, ((Number) postPitTick.telemetrySnapshot().get("tire.wear")).doubleValue(), 1e-6);
+        CarTickResult pitEntryTick = simulator.advanceCarTick("CAR-02");
+        assertTrue(pitEntryTick.inPit(), "Approved emergency pit must place car into pit lane");
+        assertEquals(15.5, ((Number) pitEntryTick.telemetrySnapshot().get("tire.pressure_psi")).doubleValue(), 1e-6,
+                "Damaged pressure remains visible while entering the pit lane prior to pit-box tyre swap");
+
+        // Advance to pit box mid-lane where fresh tyres are fitted
+        CarTickResult postBoxTick = pitEntryTick;
+        for (int i = 0; i < 12; i++) {
+            postBoxTick = simulator.advanceCarTick("CAR-02");
+        }
+        assertEquals(0.0, ((Number) postBoxTick.telemetrySnapshot().get("tire.wear")).doubleValue(), 1e-6);
+        assertEquals(22.5, ((Number) postBoxTick.telemetrySnapshot().get("tire.pressure_psi")).doubleValue(), 1e-6);
 
         // Fuel critical triggers FuelSampleReserveInvariant
         simulator.triggerFuelCritical("CAR-03");
