@@ -56,7 +56,7 @@ public final class PitWallServer implements AutoCloseable {
     /** Default HTTP port when {@code TURBOLOGIC_PORT} is unset. */
     public static final int DEFAULT_PORT = 7070;
 
-    private static final long BROADCAST_INTERVAL_MS = 120L;
+    private static final long BROADCAST_INTERVAL_MS = 100L;
 
     private final ReentrantLock lifecycleLock = new ReentrantLock();
     private final RaceControlStore raceStore;
@@ -352,6 +352,57 @@ public final class PitWallServer implements AutoCloseable {
                 int desiredCount = parseCarCountValue(req.value());
                 carPool.scaleCarCount(desiredCount);
             }
+            case "SET_FLAG" -> {
+                String flag = req.value() == null ? "" : String.valueOf(req.value());
+                TrackStatusSnapshot updated = simulator.setTrackFlag(flag);
+                raceStore.updateTrackStatus(updated);
+                raceStore.recordEvent("RACE_CONTROL", "SCENARIO", "Track flag set to " + updated.flag());
+            }
+            case "SET_SPEED" -> {
+                double speed = parseDoubleValue(req.value(), "SET_SPEED");
+                simulator.setSpeedMultiplier(speed);
+                raceStore.recordEvent("RACE_CONTROL", "SCENARIO", "Simulation speed set to " + speed + "x");
+            }
+            case "HIGH_WEAR" -> {
+                String carId = resolveTargetCarId(req.carId());
+                simulator.triggerHighWear(carId);
+                raceStore.recordEvent(carId, "SCENARIO", "Injected high tyre wear (72%) in clean-air undercut range");
+            }
+            case "STINT_CAP" -> {
+                String carId = resolveTargetCarId(req.carId());
+                simulator.triggerStintCap(carId);
+                raceStore.recordEvent(carId, "SCENARIO", "Injected Qatar 27-lap mandatory stint cap (26/27)");
+            }
+            case "RIVAL_OVERCUT" -> {
+                String carId = resolveTargetCarId(req.carId());
+                simulator.triggerRivalOvercut(carId);
+                raceStore.recordEvent(carId, "SCENARIO", "Injected rival pitted into traffic (Overcut window)");
+            }
+            case "LOW_ERS" -> {
+                String carId = resolveTargetCarId(req.carId());
+                simulator.triggerLowErs(carId);
+                raceStore.recordEvent(carId, "SCENARIO", "Injected low ERS battery (18%) for harvest mode");
+            }
+            case "RESTORE_CAR" -> {
+                String carId = resolveTargetCarId(req.carId());
+                simulator.restoreHealthyCar(carId);
+                raceStore.recordEvent(carId, "SCENARIO", "Restored healthy baseline telemetry on " + carId);
+            }
+            case "APPLY_SCENARIO" -> {
+                String scenarioId = req.value() == null ? "" : String.valueOf(req.value()).trim().toUpperCase(Locale.ROOT);
+                String carId = resolveTargetCarId(req.carId());
+                TrackStatusSnapshot updated = simulator.applyDemoScenario(scenarioId, carId);
+                raceStore.updateTrackStatus(updated);
+                if ("S06_PUNCTURE_FUSION".equals(scenarioId)) {
+                    Map<String, Object> telemetry = raceStore.getCarState(carId)
+                            .map(CarStateSnapshot::telemetry)
+                            .orElseGet(Map::of);
+                    RadioInterpretation interp = radioInterpreter.interpret(
+                            "Rear left puncture, massive vibration and pressure drop!", telemetry);
+                    simulator.injectRadioInterpretation(carId, interp);
+                }
+                raceStore.recordEvent(carId, "SCENARIO", "Applied demo scenario [" + scenarioId + "]");
+            }
             default -> {
                 ctx.status(HttpStatus.BAD_REQUEST).json(new ApiDtos.ApiError("Unsupported scenario action: " + action));
                 return;
@@ -436,9 +487,26 @@ public final class PitWallServer implements AutoCloseable {
         throw new IllegalArgumentException("SET_CARS requires an integer value in [2, 8], got: " + value);
     }
 
+    private static double parseDoubleValue(Object value, String actionName) {
+        if (value instanceof Number num && Double.isFinite(num.doubleValue())) {
+            return num.doubleValue();
+        }
+        if (value instanceof String str && !str.isBlank()) {
+            try {
+                double parsed = Double.parseDouble(str.trim());
+                if (Double.isFinite(parsed)) {
+                    return parsed;
+                }
+            } catch (NumberFormatException ignored) {
+                // Fall through
+            }
+        }
+        throw new IllegalArgumentException(actionName + " requires a numeric value, got: " + value);
+    }
+
     private ApiDtos.LiveFramePayload captureLiveFrame() {
         GridFrameSnapshot frame = raceStore.captureGridFrame(carPool.getActiveWorkerThreads());
-        return ApiDtos.LiveFramePayload.fromGridFrame(frame, simulator.isPaused());
+        return ApiDtos.LiveFramePayload.fromGridFrame(frame, simulator.isPaused(), simulator.getSpeedMultiplier());
     }
 
     private String buildLiveFrameJson() {

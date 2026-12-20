@@ -105,20 +105,23 @@ public final class ApiDtos {
             List<RaceEventRecord> recentEvents,
             boolean middleAdvisorEnabled,
             List<String> activeWorkerThreads,
-            boolean paused
+            boolean paused,
+            double speedMultiplier
     ) {
         /**
-         * Wraps an atomic {@link GridFrameSnapshot} and pause flag into a streamable JSON frame.
+         * Wraps an atomic {@link GridFrameSnapshot}, pause flag, and playback speed into a streamable JSON frame.
          *
          * <p><b>Preconditions:</b> {@code frame != null}.
          * <p><b>Postconditions:</b> Returns an immutable {@code LiveFramePayload}.
          *
-         * @param frame  atomic grid snapshot captured from {@link com.turbologic.concurrency.RaceControlStore}
-         * @param paused current simulator pause state
+         * @param frame           atomic grid snapshot captured from {@link com.turbologic.concurrency.RaceControlStore}
+         * @param paused          current simulator pause state
+         * @param speedMultiplier active playback speed multiplier
          * @return immutable {@code LiveFramePayload}
          * @throws NullPointerException if {@code frame} is null
          */
-        public static LiveFramePayload fromGridFrame(GridFrameSnapshot frame, boolean paused) {
+        public static LiveFramePayload fromGridFrame(
+                GridFrameSnapshot frame, boolean paused, double speedMultiplier) {
             Objects.requireNonNull(frame, "frame must not be null");
             return new LiveFramePayload(
                     frame.trackStatus(),
@@ -126,7 +129,8 @@ public final class ApiDtos {
                     frame.recentEvents(),
                     frame.middleAdvisorEnabled(),
                     frame.activeWorkerThreads(),
-                    paused
+                    paused,
+                    speedMultiplier
             );
         }
     }
