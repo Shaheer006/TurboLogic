@@ -778,11 +778,13 @@ export class SilverstoneTrackView {
             mesh.userData.compoundMaterial.color.setHex(COMPOUND_COLORS[compound] ?? COMPOUND_COLORS.MEDIUM);
 
             const wear = Number(car.telemetry?.['tire.wear'] || 0);
-            const nominalSpeed = this._computeNominalSpeed(wear);
+            const finished = Number(car.telemetry?.['race.laps_left'] ?? 1) <= 0;
+            const nominalSpeed = this._computeNominalSpeed(wear, finished);
 
             const prev = this.carMotion.get(car.carId);
             if (!prev) {
                 this.carMotion.set(car.carId, {
+                    lap: car.lap,
                     serverProgress: car.trackProgress,
                     visualProgress: car.trackProgress,
                     speedPerSec: nominalSpeed,
@@ -792,19 +794,25 @@ export class SilverstoneTrackView {
                     laneOffset: ((index % 3) - 1) * 0.36
                 });
             } else {
+                const exitedPit = prev.inPit && !car.inPit;
+                const raceReset = car.lap < prev.lap;
+                prev.lap = car.lap;
                 prev.serverProgress = car.trackProgress;
                 prev.speedPerSec = nominalSpeed;
                 prev.lastUpdateMs = now;
                 if (car.inPit && !prev.inPit) {
                     prev.pitProgress = 0.0;
                 }
+                if (exitedPit || raceReset) {
+                    prev.visualProgress = car.trackProgress;
+                }
                 prev.inPit = Boolean(car.inPit);
             }
         });
     }
 
-    _computeNominalSpeed(wearPct) {
-        if (this.isPaused || this.currentFlag === 'RED') {
+    _computeNominalSpeed(wearPct, finished = false) {
+        if (this.isPaused || this.currentFlag === 'RED' || finished) {
             return 0.0;
         }
         // Matches SilverstoneTelemetrySimulator: 0.006 per 100ms tick = 0.060 laps/sec at 1x

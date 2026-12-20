@@ -114,12 +114,15 @@ const el = {
     ctrlRain: document.getElementById('ctrl-rain'),
     ctrlPit: document.getElementById('ctrl-pit'),
     ctrlCarTargetLbl: document.getElementById('ctrl-car-target-lbl'),
-    ctrlCarInjectSelect: document.getElementById('ctrl-car-inject-select'),
-    ctrlCarInjectBtn: document.getElementById('ctrl-car-inject-btn'),
+    ctrlCarFaults: document.getElementById('ctrl-car-faults'),
+    ctrlCarFaultsTrigger: document.getElementById('ctrl-car-faults-trigger'),
+    ctrlCarFaultsLabel: document.getElementById('ctrl-car-faults-label'),
+    ctrlCarFaultsMenu: document.getElementById('ctrl-car-faults-menu'),
     ctrlDemoSelect: document.getElementById('ctrl-demo-select'),
     ctrlDemoRun: document.getElementById('ctrl-demo-run'),
     demoPreviewStrip: document.getElementById('demo-scenario-preview'),
     ctrlPlayPause: document.getElementById('ctrl-playpause'),
+    ctrlReset: document.getElementById('ctrl-reset'),
     ctrlSpeed: document.getElementById('ctrl-speed'),
     ctrlCarCount: document.getElementById('ctrl-car-count')
 };
@@ -133,17 +136,23 @@ function init() {
     connectWebSocket();
 }
 
+function closeAllDropdowns() {
+    for (const entry of state.customSelects.values()) {
+        entry.wrapper.classList.remove('open');
+        entry.trigger.setAttribute('aria-expanded', 'false');
+    }
+    if (el.ctrlCarFaults) {
+        el.ctrlCarFaults.classList.remove('open');
+        el.ctrlCarFaultsTrigger?.setAttribute('aria-expanded', 'false');
+    }
+}
+
 /**
  * Replaces native OS <select> popups with sleek dark Pit-Wall upward-opening menus
  * while keeping underlying <select> elements synced for value/change events.
  */
 function setupCustomDropdowns() {
-    const closeAll = () => {
-        for (const entry of state.customSelects.values()) {
-            entry.wrapper.classList.remove('open');
-            entry.trigger.setAttribute('aria-expanded', 'false');
-        }
-    };
+    const closeAll = closeAllDropdowns;
 
     document.querySelectorAll('select.pw-select').forEach((selectEl) => {
         selectEl.classList.add('pw-select-hidden');
@@ -320,12 +329,46 @@ function setupControls() {
         });
     });
 
-    // Composable Car Fault / Tactical Injector
-    el.ctrlCarInjectBtn.addEventListener('click', async () => {
-        const action = el.ctrlCarInjectSelect.value;
+    // Stackable Car Faults Checklist Popover (stays open while stacking multiple faults)
+    el.ctrlCarFaultsTrigger.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const wasOpen = el.ctrlCarFaults.classList.contains('open');
+        closeAllDropdowns();
+        if (!wasOpen) {
+            el.ctrlCarFaults.classList.add('open');
+            el.ctrlCarFaultsTrigger.setAttribute('aria-expanded', 'true');
+        }
+    });
+
+    el.ctrlCarFaultsMenu.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+    });
+
+    el.ctrlCarFaultsMenu.querySelectorAll('[data-fault]').forEach((btn) => {
+        btn.addEventListener('pointerdown', async (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const action = btn.dataset.fault;
+            if (action === 'RESTORE_CAR') {
+                state.lastOrderByCar.delete(state.selectedCarId);
+                closeAllDropdowns();
+            }
+            const frame = await postJson('/api/scenario', {
+                action,
+                carId: state.selectedCarId
+            });
+            if (frame?.trackStatus) handleFrame(frame);
+        });
+    });
+
+    // Dedicated Reset Race Button
+    el.ctrlReset.addEventListener('click', async () => {
+        state.lastOrderByCar.clear();
         const frame = await postJson('/api/scenario', {
-            action,
-            carId: state.selectedCarId
+            action: 'APPLY_SCENARIO',
+            carId: state.selectedCarId,
+            value: 'RESET_CLEAN'
         });
         if (frame?.trackStatus) handleFrame(frame);
     });
@@ -460,8 +503,16 @@ function renderAll(frame) {
 
 function renderHeaderAndControls(frame) {
     const status = frame.trackStatus;
-    el.hdrFlag.textContent = status.flag;
-    el.hdrFlag.className = `flag-indicator flag-${status.flag.toLowerCase()}`;
+    const cars = frame.cars || [];
+    const allFinished = cars.length > 0 && cars.every((c) => Number(c.telemetry?.['race.laps_left'] ?? 1) <= 0);
+
+    if (allFinished) {
+        el.hdrFlag.textContent = 'CHECKERED';
+        el.hdrFlag.className = 'flag-indicator flag-checkered';
+    } else {
+        el.hdrFlag.textContent = status.flag;
+        el.hdrFlag.className = `flag-indicator flag-${status.flag.toLowerCase()}`;
+    }
 
     el.hdrPit.textContent = status.pitOpen ? 'OPEN' : 'CLOSED';
     el.hdrPit.className = `mono-val ${status.pitOpen ? 'text-ok' : 'text-danger'}`;
@@ -547,13 +598,20 @@ function renderAgenticPipeline(car, middleAdvisorEnabled) {
     const gapAhead = Number(t['race.gap_ahead'] || 0);
 
     // Header
+    const raceFinished = lapsLeft <= 0;
     el.selCompoundDot.className = `compound-dot compound-${compound.toLowerCase()}`;
     el.selCarId.textContent = car.carId;
     el.selDriverCode.textContent = car.driverCode;
     el.selLap.textContent = `LAP ${car.lap} / 52`;
-    el.selTrackState.textContent = car.inPit ? 'IN PIT LANE' : 'ON TRACK';
-    el.selTrackState.className = `state-tag ${car.inPit ? 'in-pit' : ''}`;
+    if (raceFinished) {
+        el.selTrackState.textContent = 'CHECKERED';
+        el.selTrackState.className = 'state-tag finished';
+    } else {
+        el.selTrackState.textContent = car.inPit ? 'IN PIT LANE' : 'ON TRACK';
+        el.selTrackState.className = `state-tag ${car.inPit ? 'in-pit' : ''}`;
+    }
     el.ctrlCarTargetLbl.textContent = `CAR ${car.driverCode}`;
+    syncCarFaultChecklist(t, fuelMargin, wear, pressure, ersPct);
 
     // Stage 1: Perceive (6 headline cards with explicit fuel margin)
     el.pWear.textContent = `${wear.toFixed(1)}%`;
@@ -673,14 +731,47 @@ function renderAgenticPipeline(car, middleAdvisorEnabled) {
         el.agentNarrative.textContent =
             `AUTONOMOUS ACTION on ${car.driverCode}: ${names} verified — executing approved pit-wall order.`;
         el.agentNarrative.className = 'agent-narrative state-action';
+    } else if (raceFinished) {
+        el.agentNarrative.textContent =
+            `CHECKERED FLAG · ${car.driverCode} finished 52/52 laps at Silverstone (${compound}). Click RESET to start a fresh Grand Prix.`;
+        el.agentNarrative.className = 'agent-narrative';
     } else {
         const advisorNote = advisor.enabled
             ? `Advisor recommends ${formatToken(advisor.recommendedAction)}.`
-            : 'Use DEMO or INJECT below to test live vetoes & fusion.';
+            : 'Stack faults in CAR menu or run a DEMO scenario below.';
         el.agentNarrative.textContent =
             `${car.driverCode} cruising Lap ${car.lap} (${compound}, ${wear.toFixed(0)}% wear, fuel ${marginSign}${fuelMargin.toFixed(1)} kg) — FIA checks clear. ${advisorNote}`;
         el.agentNarrative.className = 'agent-narrative';
     }
+}
+
+function syncCarFaultChecklist(telemetry, fuelMargin, wear, pressure, ersPct) {
+    if (!el.ctrlCarFaultsMenu) return;
+    const stintCap = Number(telemetry['tire.stint_cap'] || 0);
+    const lapsOnSet = Number(telemetry['tire.laps_on_set'] || 0);
+    const activeMap = {
+        FUEL_CRITICAL: fuelMargin < 0,
+        PUNCTURE: pressure <= 17.5 || telemetry['radio.tag'] === 'PUNCTURE',
+        HIGH_WEAR: wear >= 65,
+        STINT_CAP: stintCap > 0 && lapsOnSet >= stintCap - 1,
+        RIVAL_OVERCUT: Boolean(telemetry['race.rival_just_pitted']) && Boolean(telemetry['race.rival_in_traffic']),
+        LOW_ERS: ersPct <= 22
+    };
+
+    let activeCount = 0;
+    el.ctrlCarFaultsMenu.querySelectorAll('.pw-check-item').forEach((item) => {
+        const key = item.dataset.fault;
+        const isActive = Boolean(activeMap[key]);
+        if (isActive) activeCount++;
+        item.classList.toggle('checked', isActive);
+        const box = item.querySelector('.pw-check-box');
+        if (box) box.textContent = isActive ? '✓' : '';
+    });
+
+    el.ctrlCarFaultsLabel.textContent = activeCount > 0
+        ? `STACKED FAULTS (${activeCount})`
+        : 'STACK FAULTS (0)';
+    el.ctrlCarFaultsTrigger.classList.toggle('has-faults', activeCount > 0);
 }
 
 function render26FieldDrawer(telemetry) {

@@ -239,19 +239,47 @@
                     <button id="ctrl-pit" class="ctrl-btn" type="button" data-action="CLOSE_PIT">CLOSE PIT</button>
                 </div>
 
-                <!-- Composable Car Fault / Tactical Injector -->
+                <!-- Composable Stackable Car Faults Checklist -->
                 <div class="control-group">
                     <span id="ctrl-car-target-lbl" class="control-group-lbl">CAR VER</span>
-                    <select id="ctrl-car-inject-select" class="pw-select" aria-label="Car Telemetry Fault Injector">
-                        <option value="FUEL_CRITICAL">Fuel Critical (-1 kg)</option>
-                        <option value="PUNCTURE">Puncture (15.5 psi)</option>
-                        <option value="HIGH_WEAR">High Tyre Wear (72%)</option>
-                        <option value="STINT_CAP">Qatar Stint Cap (26/27)</option>
-                        <option value="RIVAL_OVERCUT">Rival in Traffic (Overcut)</option>
-                        <option value="LOW_ERS">Low ERS Battery (18%)</option>
-                        <option value="RESTORE_CAR">Restore Healthy Car</option>
-                    </select>
-                    <button id="ctrl-car-inject-btn" class="ctrl-btn ctrl-warn" type="button">INJECT</button>
+                    <div id="ctrl-car-faults" class="pw-dd pw-dd-checklist">
+                        <button id="ctrl-car-faults-trigger" type="button" class="pw-dd-trigger" aria-haspopup="menu" aria-expanded="false">
+                            <span id="ctrl-car-faults-label" class="pw-dd-label">STACK FAULTS (0)</span>
+                            <span class="pw-dd-caret">▴</span>
+                        </button>
+                        <div id="ctrl-car-faults-menu" class="pw-dd-menu" role="menu">
+                            <div class="pw-dd-header">CLICK MULTIPLE TO STACK ON SELECTED CAR</div>
+                            <button type="button" class="pw-dd-option pw-check-item" data-fault="FUEL_CRITICAL">
+                                <span class="pw-check-box" aria-hidden="true"></span>
+                                <span>Fuel Critical (-1 kg below 1.2L reserve)</span>
+                            </button>
+                            <button type="button" class="pw-dd-option pw-check-item" data-fault="PUNCTURE">
+                                <span class="pw-check-box" aria-hidden="true"></span>
+                                <span>Puncture (15.5 psi + Radio Tag)</span>
+                            </button>
+                            <button type="button" class="pw-dd-option pw-check-item" data-fault="HIGH_WEAR">
+                                <span class="pw-check-box" aria-hidden="true"></span>
+                                <span>High Tyre Wear (72% + Undercut Gap)</span>
+                            </button>
+                            <button type="button" class="pw-dd-option pw-check-item" data-fault="STINT_CAP">
+                                <span class="pw-check-box" aria-hidden="true"></span>
+                                <span>Qatar Stint Cap (26 / 27 laps)</span>
+                            </button>
+                            <button type="button" class="pw-dd-option pw-check-item" data-fault="RIVAL_OVERCUT">
+                                <span class="pw-check-box" aria-hidden="true"></span>
+                                <span>Rival in Traffic (Overcut Push Trigger)</span>
+                            </button>
+                            <button type="button" class="pw-dd-option pw-check-item" data-fault="LOW_ERS">
+                                <span class="pw-check-box" aria-hidden="true"></span>
+                                <span>Low ERS Battery (18% Harvest Trigger)</span>
+                            </button>
+                            <div class="pw-dd-divider"></div>
+                            <button type="button" class="pw-dd-option pw-dd-reset-item" data-fault="RESTORE_CAR">
+                                <span class="pw-check-box" aria-hidden="true">↺</span>
+                                <span>Restore Healthy Car (Clear All Faults)</span>
+                            </button>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- 1-Click Viva Demo Scenarios -->
@@ -273,9 +301,10 @@
                     <button id="ctrl-demo-run" class="btn-primary" type="button">RUN</button>
                 </div>
 
-                <!-- Playback Speed, Pause & Adaptive Grid Size -->
+                <!-- Playback Speed, Pause, Reset & Adaptive Grid Size -->
                 <div class="control-group control-group-right">
                     <button id="ctrl-playpause" class="ctrl-btn" type="button" data-action="PLAY_PAUSE">PAUSE</button>
+                    <button id="ctrl-reset" class="ctrl-btn" type="button" title="Reset race to Lap 1 clean dry Silverstone">RESET</button>
                     <select id="ctrl-speed" class="pw-select" aria-label="Simulation Speed">
                         <option value="0.5">0.5x</option>
                         <option value="1" selected>1x</option>

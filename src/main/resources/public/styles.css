@@ -445,6 +445,18 @@ html, body {
     color: var(--warn-amber);
 }
 
+.state-tag.finished {
+    border-color: var(--ink-primary);
+    color: var(--ink-primary);
+    background: #1f2937;
+}
+
+.flag-checkered {
+    background: #1f2937;
+    color: var(--ink-primary);
+    border-color: var(--ink-primary);
+}
+
 .agent-narrative {
     font-size: 12px;
     color: var(--ink-primary);
@@ -1000,6 +1012,59 @@ html, body {
 
 .pw-dd-option.active .pw-dd-dot {
     background: var(--f1-red);
+}
+
+.pw-dd-trigger.has-faults {
+    border-color: var(--warn-amber);
+    color: var(--warn-amber);
+}
+
+.pw-dd-header {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: var(--ink-muted);
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--border-hairline);
+    margin-bottom: 2px;
+}
+
+.pw-dd-divider {
+    height: 1px;
+    background: var(--border-hairline);
+    margin: 4px 2px;
+}
+
+.pw-check-box {
+    width: 15px;
+    height: 15px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-recessed);
+    color: var(--ink-primary);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.pw-check-item.checked {
+    background: #1a2434;
+    color: var(--ink-primary);
+    font-weight: 600;
+}
+
+.pw-check-item.checked .pw-check-box {
+    border-color: var(--warn-amber);
+    background: #2b230d;
+    color: var(--warn-amber);
+}
+
+.pw-dd-reset-item {
+    color: var(--ink-primary);
 }
 
 .act-stamp {
