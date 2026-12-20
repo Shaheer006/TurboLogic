@@ -34,11 +34,11 @@
                 <span id="hdr-flag" class="flag-indicator flag-green">GREEN</span>
             </div>
             <div class="status-item">
-                <span class="status-label">PIT LANE</span>
+                <span class="status-label">PIT</span>
                 <span id="hdr-pit" class="mono-val text-ok">OPEN</span>
             </div>
             <div class="status-item">
-                <span class="status-label">WETNESS</span>
+                <span class="status-label">WET</span>
                 <span id="hdr-wetness" class="mono-val">0%</span>
             </div>
             <div class="status-item">
@@ -66,7 +66,7 @@
                 <div class="track-hud-bottom">
                     <span class="hud-meta">CIRCUIT: <strong class="mono-val">SILVERSTONE 5.891 KM</strong></span>
                     <span class="hud-meta">WORKERS: <strong id="hud-worker-count" class="mono-val">4 ACTIVE</strong></span>
-                    <span class="hud-meta">CLICK ANY CAR TO INSPECT PIPELINE</span>
+                    <span class="hud-meta">CLICK ANY CAR OR LABEL TO INSPECT</span>
                 </div>
             </section>
 
@@ -84,16 +84,21 @@
                     </div>
                 </div>
 
-                <!-- Plain-English Live Agentic Summary -->
+                <!-- Plain-English Live Agentic Decision Summary -->
                 <div id="agent-narrative" class="agent-narrative">
-                    Monitoring live Silverstone telemetry; waiting for first control cycle...
+                    Monitoring live Silverstone telemetry; waiting for control cycle...
                 </div>
 
                 <!-- Stage 1: PERCEIVE -->
                 <section class="stage-card">
-                    <div class="stage-head">
-                        <span class="stage-num">01</span>
-                        <h2 class="stage-title">PERCEIVE · TELEMETRY &amp; DRIVER RADIO</h2>
+                    <div class="stage-head stage-head-split">
+                        <div class="stage-head-left">
+                            <span class="stage-num">01</span>
+                            <h2 class="stage-title">PERCEIVE · 26-FIELD TELEMETRY &amp; RADIO</h2>
+                        </div>
+                        <button id="btn-toggle-26fields" class="drawer-toggle-btn" type="button" aria-expanded="false">
+                            ALL 26 FIELDS ▾
+                        </button>
                     </div>
                     <div class="telemetry-mini-grid">
                         <div class="metric-cell">
@@ -101,7 +106,7 @@
                             <span id="p-wear" class="metric-val mono-val">0.0%</span>
                         </div>
                         <div class="metric-cell">
-                            <span class="metric-lbl">FUEL KG</span>
+                            <span class="metric-lbl">FUEL (MARGIN)</span>
                             <span id="p-fuel" class="metric-val mono-val">0.0 kg</span>
                         </div>
                         <div class="metric-cell">
@@ -122,12 +127,17 @@
                         </div>
                     </div>
 
+                    <!-- Expandable All-26 Telemetry Fields Drawer -->
+                    <div id="telemetry-26-drawer" class="telemetry-26-drawer hidden">
+                        <div id="telemetry-26-drawer-grid" class="telemetry-26-grid"></div>
+                    </div>
+
                     <form id="radio-form" class="radio-form">
                         <input
                                 id="radio-input"
                                 type="text"
                                 class="radio-input"
-                                placeholder="Type driver radio or pick a quick call below..."
+                                placeholder="Type driver radio or click a quick call below..."
                                 autocomplete="off"
                                 maxlength="180">
                         <button type="submit" class="btn-primary">SEND</button>
@@ -190,11 +200,11 @@
                     <div class="rule-lists">
                         <div class="rule-row">
                             <span class="kv-lbl">SAFETY</span>
-                            <span id="v-safety-rules" class="mono-val rule-val">All 6 FIA safety checks clear</span>
+                            <span id="v-safety-rules" class="rule-val">All 6 FIA safety checks clear</span>
                         </div>
                         <div class="rule-row">
                             <span class="kv-lbl">STRATEGY</span>
-                            <span id="v-strategy-rules" class="mono-val rule-val">No tactical override needed</span>
+                            <span id="v-strategy-rules" class="rule-val">No tactical override needed</span>
                         </div>
                     </div>
                 </section>
@@ -205,48 +215,88 @@
                 <section class="stage-card">
                     <div class="stage-head">
                         <span class="stage-num">04</span>
-                        <h2 class="stage-title">ACT · PIT-WALL COMMAND &amp; RADIO</h2>
+                        <h2 class="stage-title">ACT · APPROVED COMMAND &amp; RADIO</h2>
                     </div>
-                    <div id="act-commands" class="act-list mono-val">HOLD TRACK POSITION · BALANCED</div>
-                    <div id="act-radio" class="engineer-radio">No engineer radio call this cycle.</div>
+                    <div id="act-commands" class="act-list mono-val">HOLD TRACK POSITION · Balanced Mode</div>
+                    <div id="act-radio" class="engineer-radio">No engineer radio transmission this cycle.</div>
                 </section>
             </aside>
         </div>
 
-        <!-- Bottom Race-Control Console -->
-        <footer class="control-bar" aria-label="Race Control Actions">
-            <div class="control-group">
-                <span class="control-group-lbl">TRACK</span>
-                <button id="ctrl-rain" class="ctrl-btn" type="button" data-action="TOGGLE_RAIN">RAIN</button>
-                <button id="ctrl-sc" class="ctrl-btn" type="button" data-action="SAFETY_CAR">SAFETY CAR</button>
-                <button id="ctrl-pit" class="ctrl-btn" type="button" data-action="CLOSE_PIT">CLOSE PIT LANE</button>
-            </div>
-
-            <div class="control-group">
-                <span id="ctrl-car-target-lbl" class="control-group-lbl">INJECT ON VER</span>
-                <button id="ctrl-fuel" class="ctrl-btn ctrl-warn" type="button" data-action="FUEL_CRITICAL">FUEL CRITICAL</button>
-                <button id="ctrl-puncture" class="ctrl-btn ctrl-danger" type="button" data-action="PUNCTURE">PUNCTURE</button>
-            </div>
-
-            <div class="control-group control-group-right">
-                <button id="ctrl-playpause" class="ctrl-btn" type="button" data-action="PLAY_PAUSE">PAUSE</button>
-                <label class="car-count-control">
-                    <span class="control-group-lbl">CARS</span>
-                    <select id="ctrl-car-count" class="car-count-select" aria-label="Active Car Count">
-                        <option value="2">2</option>
-                        <option value="3">3</option>
-                        <option value="4" selected>4</option>
-                        <option value="5">5</option>
-                        <option value="6">6</option>
-                        <option value="7">7</option>
-                        <option value="8">8</option>
+        <!-- Bottom Race-Control Console (Composable Controls + Explained Demo Scenarios) -->
+        <footer class="control-console" aria-label="Race Control Console">
+            <div class="control-bar">
+                <!-- Composable Track Controls -->
+                <div class="control-group">
+                    <span class="control-group-lbl">TRACK</span>
+                    <select id="ctrl-flag" class="pw-select" aria-label="Track Flag">
+                        <option value="GREEN">FLAG: GREEN</option>
+                        <option value="VSC">FLAG: VSC</option>
+                        <option value="SC">FLAG: SAFETY CAR</option>
+                        <option value="RED">FLAG: RED</option>
                     </select>
-                </label>
+                    <button id="ctrl-rain" class="ctrl-btn" type="button" data-action="TOGGLE_RAIN">RAIN</button>
+                    <button id="ctrl-pit" class="ctrl-btn" type="button" data-action="CLOSE_PIT">CLOSE PIT</button>
+                </div>
+
+                <!-- Composable Car Fault / Tactical Injector -->
+                <div class="control-group">
+                    <span id="ctrl-car-target-lbl" class="control-group-lbl">CAR VER</span>
+                    <select id="ctrl-car-inject-select" class="pw-select" aria-label="Car Telemetry Fault Injector">
+                        <option value="FUEL_CRITICAL">Fuel Critical (-1 kg)</option>
+                        <option value="PUNCTURE">Puncture (15.5 psi)</option>
+                        <option value="HIGH_WEAR">High Tyre Wear (72%)</option>
+                        <option value="STINT_CAP">Qatar Stint Cap (26/27)</option>
+                        <option value="RIVAL_OVERCUT">Rival in Traffic (Overcut)</option>
+                        <option value="LOW_ERS">Low ERS Battery (18%)</option>
+                        <option value="RESTORE_CAR">Restore Healthy Car</option>
+                    </select>
+                    <button id="ctrl-car-inject-btn" class="ctrl-btn ctrl-warn" type="button">INJECT</button>
+                </div>
+
+                <!-- 1-Click Viva Demo Scenarios -->
+                <div class="control-group">
+                    <span class="control-group-lbl">DEMO</span>
+                    <select id="ctrl-demo-select" class="pw-select pw-select-wide" aria-label="Demo Scenario Preset">
+                        <option value="S03_FUEL_VETO_OVERCUT">S03 · Fuel Veto blocks Overcut Push</option>
+                        <option value="S04_PIT_CLOSED_RED_FLAG">S04 · Pit Closed blocks Red Flag Swap</option>
+                        <option value="S06_PUNCTURE_FUSION">S06 · Puncture Radio + Pressure Fusion</option>
+                        <option value="S07_STINT_CAP">S07 · Qatar 27-Lap Mandatory Stint Cap</option>
+                        <option value="S08_TWO_COMPOUND">S08 · Late-Race 2-Compound Compliance</option>
+                        <option value="S09_HEAVY_RAIN">S09 · Heavy Rain Wet Crossover</option>
+                        <option value="S01_UNDERCUT">S01 · Clean-Air Undercut Window</option>
+                        <option value="RESET_CLEAN">Reset · Clean Dry Silverstone Race</option>
+                    </select>
+                    <button id="ctrl-demo-run" class="btn-primary" type="button">RUN</button>
+                </div>
+
+                <!-- Playback Speed, Pause & Adaptive Grid Size -->
+                <div class="control-group control-group-right">
+                    <button id="ctrl-playpause" class="ctrl-btn" type="button" data-action="PLAY_PAUSE">PAUSE</button>
+                    <select id="ctrl-speed" class="pw-select" aria-label="Simulation Speed">
+                        <option value="0.5">0.5x</option>
+                        <option value="1" selected>1x</option>
+                        <option value="2">2x</option>
+                        <option value="4">4x</option>
+                    </select>
+                    <select id="ctrl-car-count" class="pw-select" aria-label="Active Car Count">
+                        <option value="2">2 CARS</option>
+                        <option value="3">3 CARS</option>
+                        <option value="4" selected>4 CARS</option>
+                        <option value="5">5 CARS</option>
+                        <option value="6">6 CARS</option>
+                        <option value="7">7 CARS</option>
+                        <option value="8">8 CARS</option>
+                    </select>
+                </div>
+            </div>
+            <div id="demo-scenario-preview" class="scenario-preview-strip">
+                S03 · Drops fuel -1.4 kg short while rival rejoins traffic → Watch TurboDSL VETO PUSH_MODE and silence strategy radio while keeping HOLD_POSITION.
             </div>
         </footer>
     </main>
 
-    <!-- TAB 2: TELEMETRY & RULE STUDIO (populated by telemetryStudio.js) -->
+    <!-- TAB 2: TELEMETRY & RULE STUDIO -->
     <main id="tab-studio" class="tab-panel" aria-label="Telemetry and TurboDSL Rule Studio">
         <div id="studio-root" class="studio-grid"></div>
     </main>

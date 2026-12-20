@@ -102,6 +102,11 @@ function mountStudioLayout() {
                         <ul id="decision-log-list" class="event-log-list"></ul>
                     </div>
                 </div>
+
+                <div>
+                    <div class="chart-box-title" style="margin-bottom:6px;">LIVE 26-FIELD CANONICAL TELEMETRY MATRIX (SELECTED CAR)</div>
+                    <div id="studio-26-matrix" class="studio-26-matrix"></div>
+                </div>
             </div>
         </section>
     `;
@@ -117,6 +122,7 @@ function mountStudioLayout() {
     refs.pitPlanSummary = document.getElementById('pit-plan-summary');
     refs.pitStopList = document.getElementById('pit-stop-list');
     refs.decisionLogList = document.getElementById('decision-log-list');
+    refs.studio26Matrix = document.getElementById('studio-26-matrix');
 
     refs.btnRulesReload.addEventListener('click', handleHotReload);
     refs.btnRulesRefresh.addEventListener('click', () => loadRulesFromServer(true));
@@ -305,7 +311,10 @@ function renderTimingTower(cars, selectedCarId) {
             <td>${Math.round(ers)}%</td>
             <td class="${mode.cssClass}">${escapeHtml(mode.label)}</td>
         `;
-        tr.addEventListener('click', () => selectCar(car.carId));
+        tr.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            selectCar(car.carId);
+        });
         refs.timingBody.appendChild(tr);
     });
 }
@@ -406,6 +415,17 @@ function renderDecisionLogs(events) {
     });
 }
 
+function renderStudio26Matrix(car) {
+    if (!refs.studio26Matrix) return;
+    const t = car.telemetry || {};
+    const keys = Object.keys(t).sort();
+    refs.studio26Matrix.innerHTML = keys.map((key) => {
+        const raw = t[key];
+        const val = typeof raw === 'number' && !Number.isInteger(raw) ? raw.toFixed(2) : String(raw);
+        return `<div class="t26-row"><span class="t26-key">${escapeHtml(key)}</span><span class="t26-val">${escapeHtml(val)}</span></div>`;
+    }).join('');
+}
+
 function escapeHtml(text) {
     return String(text)
         .replace(/&/g, '&amp;')
@@ -428,6 +448,7 @@ registerStudioModule({
         if (selectedCar) {
             updateSelectedCharts(selectedCar);
             renderRecursivePlan(selectedCar);
+            renderStudio26Matrix(selectedCar);
         }
         renderDecisionLogs(frame.recentEvents || []);
     },
