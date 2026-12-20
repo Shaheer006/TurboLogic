@@ -400,6 +400,13 @@ public final class PitWallServer implements AutoCloseable {
                     RadioInterpretation interp = radioInterpreter.interpret(
                             "Rear left puncture, massive vibration and pressure drop!", telemetry);
                     simulator.injectRadioInterpretation(carId, interp);
+                } else if ("S12_GRAINING_STAY_OUT".equals(scenarioId)) {
+                    Map<String, Object> telemetry = raceStore.getCarState(carId)
+                            .map(CarStateSnapshot::telemetry)
+                            .orElseGet(Map::of);
+                    RadioInterpretation interp = radioInterpreter.interpret(
+                            "Front tyres are graining through Copse, should we box?", telemetry);
+                    simulator.injectRadioInterpretation(carId, interp);
                 }
                 raceStore.recordEvent(carId, "SCENARIO", "Applied demo scenario [" + scenarioId + "]");
             }

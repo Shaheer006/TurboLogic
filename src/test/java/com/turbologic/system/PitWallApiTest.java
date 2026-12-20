@@ -274,6 +274,12 @@ class PitWallApiTest {
                 "{\"action\":\"APPLY_SCENARIO\",\"carId\":\"CAR-01\",\"value\":\"S08_TWO_COMPOUND\"}").statusCode());
         assertEquals(200, post("/api/scenario",
                 "{\"action\":\"APPLY_SCENARIO\",\"carId\":\"CAR-01\",\"value\":\"S09_HEAVY_RAIN\"}").statusCode());
+        assertEquals(200, post("/api/scenario",
+                "{\"action\":\"APPLY_SCENARIO\",\"carId\":\"CAR-01\",\"value\":\"S10_SC_CHEAP_STOP\"}").statusCode());
+        assertEquals(200, post("/api/scenario",
+                "{\"action\":\"APPLY_SCENARIO\",\"carId\":\"CAR-01\",\"value\":\"S11_OVERTAKE_ATTACK\"}").statusCode());
+        assertEquals(200, post("/api/scenario",
+                "{\"action\":\"APPLY_SCENARIO\",\"carId\":\"CAR-01\",\"value\":\"S12_GRAINING_STAY_OUT\"}").statusCode());
 
         HttpResponse<String> reset = post("/api/scenario",
                 "{\"action\":\"APPLY_SCENARIO\",\"carId\":\"CAR-01\",\"value\":\"RESET_CLEAN\"}");

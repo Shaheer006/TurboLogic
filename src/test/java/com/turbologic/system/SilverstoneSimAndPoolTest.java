@@ -128,7 +128,7 @@ class SilverstoneSimAndPoolTest {
 
         // Advance to pit box mid-lane where fresh tyres are fitted
         CarTickResult postBoxTick = pitEntryTick;
-        for (int i = 0; i < 12; i++) {
+        for (int i = 0; i < 24; i++) {
             postBoxTick = simulator.advanceCarTick("CAR-02");
         }
         assertEquals(0.0, ((Number) postBoxTick.telemetrySnapshot().get("tire.wear")).doubleValue(), 1e-6);

@@ -43,8 +43,8 @@ public final class SilverstoneTelemetrySimulator {
     private static final double SC_PROGRESS_MULTIPLIER = 0.55;
     private static final double WET_PROGRESS_MULTIPLIER = 0.88;
     private static final double RED_FLAG_PROGRESS_MULTIPLIER = 0.0;
-    private static final int PIT_LANE_DURATION_TICKS = 22;
-    private static final int PIT_BOX_SWAP_REMAINING_TICKS = 11;
+    private static final int PIT_LANE_DURATION_TICKS = 45;
+    private static final int PIT_BOX_SWAP_REMAINING_TICKS = 22;
 
     /** Minimum allowed simulation playback speed multiplier. */
     public static final double MIN_SPEED_MULTIPLIER = 0.5;
@@ -721,6 +721,42 @@ public final class SilverstoneTelemetrySimulator {
                     car.inPit = false;
                     car.pitTicksRemaining = 0;
                     car.pendingPitCompound = null;
+                }
+                case "S10_SC_CHEAP_STOP" -> {
+                    trackFlag = "SC";
+                    pitOpen = true;
+                    trackWetness = 0.0;
+                    lowGrip = false;
+                    wetRace = false;
+                    restoreCarUnlocked(car);
+                    car.compound = TireCompound.MEDIUM;
+                    car.tireWear = 56.0;
+                    car.lapsLeft = Math.max(car.lapsLeft, 12);
+                }
+                case "S11_OVERTAKE_ATTACK" -> {
+                    trackFlag = "GREEN";
+                    pitOpen = true;
+                    trackWetness = 0.0;
+                    lowGrip = false;
+                    wetRace = false;
+                    restoreCarUnlocked(car);
+                    car.ersBatteryPct = 76.0;
+                    car.fuelSavingActive = false;
+                    car.gapOverrideTicksRemaining = 55;
+                    car.overrideGapAhead = 0.68;
+                }
+                case "S12_GRAINING_STAY_OUT" -> {
+                    trackFlag = "GREEN";
+                    pitOpen = true;
+                    trackWetness = 0.0;
+                    lowGrip = false;
+                    wetRace = false;
+                    restoreCarUnlocked(car);
+                    car.tireWear = 42.0;
+                    car.carcassTemp = 96.0;
+                    car.lapDelta = 0.24;
+                    car.radioTag = "GRAINING";
+                    car.radioTagTicksRemaining = 45;
                 }
                 default -> throw new IllegalArgumentException("Unsupported demo scenario: " + scenarioId);
             }
