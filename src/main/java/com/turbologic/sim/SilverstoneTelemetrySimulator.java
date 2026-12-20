@@ -532,7 +532,7 @@ public final class SilverstoneTelemetrySimulator {
             car.rivalJustPitted = true;
             car.rivalInTraffic = true;
             car.rivalFlagTicksRemaining = STACKED_RIVAL_OVERRIDE_TICKS;
-            car.tireWear = Math.min(car.tireWear, 54.0);
+            car.tireWear = Math.min(car.tireWear, 34.0);
             car.lapDelta = 0.20;
         } finally {
             lock.unlock();
@@ -688,7 +688,7 @@ public final class SilverstoneTelemetrySimulator {
                     wetRace = false;
                     ensureGridMinLapsLeftUnlocked(12);
                     restoreCarUnlocked(car);
-                    car.tireWear = 54.0;
+                    car.tireWear = 34.0;
                     car.lapDelta = 0.20;
                     car.rivalJustPitted = true;
                     car.rivalInTraffic = true;
