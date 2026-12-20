@@ -16,6 +16,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 
 /**
@@ -27,9 +28,11 @@ import java.util.function.Supplier;
  * All collaborator references are {@code private final} thread-safe objects
  * ({@link SilverstoneTelemetrySimulator}, {@link RuleEngine}, {@link RecursivePitPlanner},
  * {@link RaceControlStore}). Per-worker lifecycle and diagnostic fields use {@link AtomicBoolean},
- * {@link AtomicLong}, and {@code volatile} references, and a single {@code CarAgentWorker}
- * instance is scheduled sequentially by {@link CarAgentPool} (no overlapping executions of the
- * same worker).
+ * {@link AtomicLong}, and {@code volatile} references, while the private final
+ * {@link ReentrantLock} {@code publicationLock} serializes {@link #deactivate()} against the
+ * Act-phase publication block in {@link #executeSingleCycle()} (never held during slow LLM or
+ * rule-evaluation work). Lock acquisition follows the strict deadlock-free hierarchy:
+ * {@code CarAgentPool.lifecycleLock -> CarAgentWorker.publicationLock -> {simulator.lock, raceStore.lock}}.
  */
 public final class CarAgentWorker implements Runnable {
 
@@ -48,6 +51,7 @@ public final class CarAgentWorker implements Runnable {
     private final RaceControlStore raceStore;
     private final Supplier<StrategyAdvisor> strategyAdvisorSupplier;
 
+    private final ReentrantLock publicationLock = new ReentrantLock();
     private final AtomicBoolean active = new AtomicBoolean(true);
     private final AtomicLong completedCycles = new AtomicLong(0L);
     private volatile String lastWorkerThreadName = "unscheduled";
@@ -125,32 +129,39 @@ public final class CarAgentWorker implements Runnable {
         // 3. Verify & Guardrail (deterministic SAFETY-before-STRATEGY rule evaluation)
         EvaluationReport report = ruleEngine.evaluate(telemetry);
 
-        if (!active.get()) {
-            return Optional.empty();
+        // 4. Act (atomically guard active check, actuation, and RaceControlStore publication)
+        publicationLock.lock();
+        try {
+            if (!active.get()) {
+                return Optional.empty();
+            }
+
+            simulator.applyApprovedActions(carId, report);
+            CarStateSnapshot snapshot = new CarStateSnapshot(
+                    tick.carId(),
+                    tick.driverCode(),
+                    tick.lap(),
+                    tick.trackProgress(),
+                    tick.inPit(),
+                    telemetry,
+                    report,
+                    advisorProposal,
+                    tick.latestRadio(),
+                    recursivePlan,
+                    System.currentTimeMillis()
+            );
+
+            raceStore.updateTrackStatus(simulator.getTrackStatus());
+            raceStore.updateCarState(snapshot);
+            assert active.get() : "Worker thread sync violation: deactivated worker "
+                    + carId + " published stale snapshot to RaceControlStore";
+            recordNotableEvents(report);
+
+            completedCycles.incrementAndGet();
+            return Optional.of(snapshot);
+        } finally {
+            publicationLock.unlock();
         }
-
-        // 4. Act (apply approved actions and publish immutable snapshot to RaceControlStore)
-        simulator.applyApprovedActions(carId, report);
-        CarStateSnapshot snapshot = new CarStateSnapshot(
-                tick.carId(),
-                tick.driverCode(),
-                tick.lap(),
-                tick.trackProgress(),
-                tick.inPit(),
-                telemetry,
-                report,
-                advisorProposal,
-                tick.latestRadio(),
-                recursivePlan,
-                System.currentTimeMillis()
-        );
-
-        raceStore.updateTrackStatus(simulator.getTrackStatus());
-        raceStore.updateCarState(snapshot);
-        recordNotableEvents(report);
-
-        completedCycles.incrementAndGet();
-        return Optional.of(snapshot);
     }
 
     /**
@@ -181,13 +192,21 @@ public final class CarAgentWorker implements Runnable {
     }
 
     /**
-     * Marks this worker inactive so any in-flight or queued run exits without mutating {@link RaceControlStore}.
+     * Marks this worker inactive under {@code publicationLock}, waiting for any in-flight Act-phase
+     * store publication to finish so no subsequent stale snapshot can ever be written to
+     * {@link RaceControlStore} after this method returns.
      *
      * <p><b>Preconditions:</b> None.
-     * <p><b>Postconditions:</b> {@code isActive() == false}.
+     * <p><b>Postconditions:</b> {@code isActive() == false} and no in-flight Act-phase publication
+     * from this worker remains active.
      */
     public void deactivate() {
-        active.set(false);
+        publicationLock.lock();
+        try {
+            active.set(false);
+        } finally {
+            publicationLock.unlock();
+        }
     }
 
     /**

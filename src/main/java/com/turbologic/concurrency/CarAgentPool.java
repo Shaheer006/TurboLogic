@@ -249,17 +249,35 @@ public final class CarAgentPool implements AutoCloseable {
                 return;
             }
 
+            // When scaling down, deactivate removed workers BEFORE evicting them from simulator
+            // and RaceControlStore so in-flight Act-phase publications drain cleanly with zero
+            // zombie car resurrection and zero premature Unknown-carId simulator errors.
+            if (newCarCount < activeCarCount) {
+                List<String> existingOrdered = new ArrayList<>(workers.keySet());
+                List<String> removedIds = existingOrdered.subList(newCarCount, existingOrdered.size());
+                for (String removedId : removedIds) {
+                    CarAgentWorker worker = workers.remove(removedId);
+                    if (worker != null) {
+                        worker.deactivate();
+                    }
+                    ScheduledFuture<?> future = scheduledTasks.remove(removedId);
+                    if (future != null) {
+                        future.cancel(false);
+                    }
+                }
+            }
+
             List<String> targetCarIds = simulator.ensureCarCount(newCarCount);
             Set<String> targetSet = Set.copyOf(targetCarIds);
 
-            // Cancel and remove workers no longer in target grid
-            List<String> removedIds = new ArrayList<>();
+            // Defensive cleanup in case simulator membership differs from key order
+            List<String> extraRemovedIds = new ArrayList<>();
             for (String existingId : workers.keySet()) {
                 if (!targetSet.contains(existingId)) {
-                    removedIds.add(existingId);
+                    extraRemovedIds.add(existingId);
                 }
             }
-            for (String removedId : removedIds) {
+            for (String removedId : extraRemovedIds) {
                 CarAgentWorker worker = workers.remove(removedId);
                 if (worker != null) {
                     worker.deactivate();
