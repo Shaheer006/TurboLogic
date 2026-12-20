@@ -96,6 +96,25 @@ public final class RaceStateContext {
     }
 
     /**
+     * Tells whether a dotted path names one of the 26 canonical fields.
+     *
+     * <p><b>Preconditions:</b> none; {@code path} may be null.
+     * <p><b>Postconditions:</b> if the result is true, {@link #get(String)} succeeds for
+     * {@code path} on every snapshot.
+     *
+     * @param path dotted field path, such as {@code "tire.wear"}
+     * @return whether {@code path} is canonical
+     */
+    public static boolean isKnownField(String path) {
+        for (TelemetryField field : TelemetryField.values()) {
+            if (field.path().equals(path)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Looks up one telemetry value by its dotted path.
      *
      * <p><b>Preconditions:</b> {@code path} is one of the 26 canonical paths.
