@@ -39,11 +39,22 @@ public final class SilverstoneTelemetrySimulator {
     /** Maximum supported active car count. */
     public static final int MAX_CARS = 8;
 
-    private static final double BASE_PROGRESS_PER_TICK = 0.085;
+    private static final double BASE_PROGRESS_PER_TICK = 0.006;
     private static final double SC_PROGRESS_MULTIPLIER = 0.55;
     private static final double WET_PROGRESS_MULTIPLIER = 0.88;
     private static final double RED_FLAG_PROGRESS_MULTIPLIER = 0.0;
-    private static final int PIT_LANE_DURATION_TICKS = 3;
+    private static final int PIT_LANE_DURATION_TICKS = 45;
+    private static final int PIT_BOX_SWAP_REMAINING_TICKS = 22;
+    private static final double PIT_EXIT_TRACK_PROGRESS = 0.055;
+    private static final int STACKED_RIVAL_OVERRIDE_TICKS = 250;
+    private static final int STACKED_GAP_OVERRIDE_TICKS = 200;
+    private static final int STACKED_RADIO_TAG_TICKS = 200;
+
+    /** Minimum allowed simulation playback speed multiplier. */
+    public static final double MIN_SPEED_MULTIPLIER = 0.5;
+
+    /** Maximum allowed simulation playback speed multiplier. */
+    public static final double MAX_SPEED_MULTIPLIER = 4.0;
 
     private static final List<CarProfile> GRID_PROFILES = List.of(
             new CarProfile("CAR-01", "VER", TireCompound.MEDIUM, 0.42, 1.62),
@@ -67,6 +78,7 @@ public final class SilverstoneTelemetrySimulator {
     private boolean lowGrip = false;
     private boolean wetRace = false;
     private boolean paused = false;
+    private double speedMultiplier = 1.0;
 
     /**
      * Constructs a {@code SilverstoneTelemetrySimulator} initialized with {@code initialCarCount}
@@ -101,11 +113,26 @@ public final class SilverstoneTelemetrySimulator {
         }
         lock.lock();
         try {
+            int gridLap = 1;
+            int gridLapsLeft = SILVERSTONE_TOTAL_LAPS - 1;
+            if (!cars.isEmpty()) {
+                MutableCarPhysics reference = cars.values().iterator().next();
+                gridLap = reference.lap;
+                gridLapsLeft = reference.lapsLeft;
+            }
             List<String> activeIds = new ArrayList<>(carCount);
             for (int i = 0; i < carCount; i++) {
                 CarProfile profile = GRID_PROFILES.get(i);
                 activeIds.add(profile.carId);
-                cars.computeIfAbsent(profile.carId, ignored -> new MutableCarPhysics(profile));
+                final int syncLap = gridLap;
+                final int syncLapsLeft = gridLapsLeft;
+                cars.computeIfAbsent(profile.carId, ignored -> {
+                    MutableCarPhysics added = new MutableCarPhysics(profile);
+                    added.lap = syncLap;
+                    added.lapsLeft = syncLapsLeft;
+                    added.fuelKg = (syncLapsLeft * added.fuelBurnPerLap) + 8.0;
+                    return added;
+                });
             }
             cars.keySet().retainAll(activeIds);
             return List.copyOf(activeIds);
@@ -153,12 +180,25 @@ public final class SilverstoneTelemetrySimulator {
 
             if (!paused && car.lapsLeft > 0) {
                 if (car.pitTicksRemaining > 0) {
-                    car.pitTicksRemaining--;
+                    int tickStep = Math.max(1, (int) Math.round(speedMultiplier));
+                    int before = car.pitTicksRemaining;
+                    car.pitTicksRemaining = Math.max(0, car.pitTicksRemaining - tickStep);
+                    if (before > PIT_BOX_SWAP_REMAINING_TICKS
+                            && car.pitTicksRemaining <= PIT_BOX_SWAP_REMAINING_TICKS
+                            && car.pendingPitCompound != null) {
+                        completePitBoxServiceUnlocked(car);
+                    }
                     car.inPit = car.pitTicksRemaining > 0;
+                    if (!car.inPit) {
+                        if (car.pendingPitCompound != null) {
+                            completePitBoxServiceUnlocked(car);
+                        }
+                        car.trackProgress = PIT_EXIT_TRACK_PROGRESS;
+                    }
                 } else {
                     car.inPit = false;
-                    double speedMultiplier = computeSpeedMultiplier(car);
-                    double deltaProgress = BASE_PROGRESS_PER_TICK * speedMultiplier;
+                    double pace = computeSpeedMultiplier(car) * speedMultiplier;
+                    double deltaProgress = BASE_PROGRESS_PER_TICK * pace;
                     double nextProgress = car.trackProgress + deltaProgress;
                     if (nextProgress >= 1.0) {
                         car.trackProgress = nextProgress - 1.0;
@@ -174,17 +214,24 @@ public final class SilverstoneTelemetrySimulator {
                 }
             }
 
+            if (car.rivalFlagTicksRemaining > 0) {
+                car.rivalFlagTicksRemaining--;
+                if (car.rivalFlagTicksRemaining == 0) {
+                    car.rivalJustPitted = false;
+                    car.rivalInTraffic = false;
+                }
+            }
+
             updateRelativeGaps(car);
             TrackStatusSnapshot status = snapshotTrackStatusUnlocked();
             Map<String, Object> telemetry = buildCanonicalTelemetryUnlocked(car);
 
-            // Auto-expire one-shot radio tags after a few ticks unless pressure still confirms puncture
-            if (!"NONE".equals(car.radioTag)) {
-                car.radioTagTicksRemaining--;
-                if (car.radioTagTicksRemaining <= 0 && !(car.tirePressurePsi <= 17.5 && "PUNCTURE".equals(car.radioTag))) {
-                    car.radioTag = "NONE";
-                }
+        if (car.radioTagTicksRemaining > 0 && !"NONE".equals(car.radioTag)) {
+            car.radioTagTicksRemaining--;
+            if (car.radioTagTicksRemaining <= 0 && !(car.tirePressurePsi <= 17.5 && "PUNCTURE".equals(car.radioTag))) {
+                car.radioTag = "NONE";
             }
+        }
 
             return new CarTickResult(
                     car.carId,
@@ -406,9 +453,364 @@ public final class SilverstoneTelemetrySimulator {
             car.tirePressurePsi = 15.5;
             car.tireWear = clamp(Math.max(car.tireWear, 78.0), 0.0, 100.0);
             car.radioTag = "PUNCTURE";
-            car.radioTagTicksRemaining = 6;
+            car.radioTagTicksRemaining = STACKED_RADIO_TAG_TICKS;
             car.latestRadio = new RadioInterpretation(
                     "Rear left puncture, severe vibration!", "PUNCTURE", "FALLBACK", 0L);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Injects high tyre wear (72%) and clean-air undercut range on {@code carId}.
+     *
+     * <p><b>Preconditions:</b> {@code carId} is registered in this simulator.
+     * <p><b>Postconditions:</b> Sets {@code tire.wear = 72.0}, switches {@code HARD} to {@code MEDIUM},
+     * sets {@code race.gap_ahead = 1.7}, and {@code race.rejoin_traffic = false}.
+     *
+     * @param carId target car identifier
+     * @throws NullPointerException     if {@code carId} is null
+     * @throws IllegalArgumentException if {@code carId} is unknown
+     */
+    public void triggerHighWear(String carId) {
+        Objects.requireNonNull(carId, "carId must not be null");
+        lock.lock();
+        try {
+            MutableCarPhysics car = requireCar(carId);
+            if (car.compound == TireCompound.HARD) {
+                car.compound = TireCompound.MEDIUM;
+            }
+            car.tireWear = 72.0;
+            car.carcassTemp = 104.0;
+            car.gapOverrideTicksRemaining = STACKED_GAP_OVERRIDE_TICKS;
+            car.overrideGapAhead = 1.7;
+            car.overrideRejoinTraffic = false;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Injects a Qatar-style 27-lap Pirelli mandatory stint cap threshold ({@code 26 / 27} laps) on {@code carId}.
+     *
+     * <p><b>Preconditions:</b> {@code carId} is registered in this simulator.
+     * <p><b>Postconditions:</b> Sets {@code tire.stint_cap = 27} and {@code tire.laps_on_set = 26}.
+     *
+     * @param carId target car identifier
+     * @throws NullPointerException     if {@code carId} is null
+     * @throws IllegalArgumentException if {@code carId} is unknown
+     */
+    public void triggerStintCap(String carId) {
+        Objects.requireNonNull(carId, "carId must not be null");
+        lock.lock();
+        try {
+            MutableCarPhysics car = requireCar(carId);
+            car.stintCap = 27;
+            car.lapsOnSet = 26;
+            car.tireWear = clamp(Math.max(car.tireWear, 56.0), 0.0, 100.0);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Injects a rival-pitted-into-traffic overcut situation on {@code carId}.
+     *
+     * <p><b>Preconditions:</b> {@code carId} is registered in this simulator.
+     * <p><b>Postconditions:</b> Sets {@code race.rival_just_pitted = true}, {@code race.rival_in_traffic = true},
+     * healthy wear ({@code <= 58%}), and low lap delta ({@code 0.20s}).
+     *
+     * @param carId target car identifier
+     * @throws NullPointerException     if {@code carId} is null
+     * @throws IllegalArgumentException if {@code carId} is unknown
+     */
+    public void triggerRivalOvercut(String carId) {
+        Objects.requireNonNull(carId, "carId must not be null");
+        lock.lock();
+        try {
+            MutableCarPhysics car = requireCar(carId);
+            car.rivalJustPitted = true;
+            car.rivalInTraffic = true;
+            car.rivalFlagTicksRemaining = STACKED_RIVAL_OVERRIDE_TICKS;
+            car.tireWear = Math.min(car.tireWear, 54.0);
+            car.lapDelta = 0.20;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Drops {@code carId}'s ERS battery to 18% with a safe gap behind so {@code ERSBatteryHarvestMode} fires.
+     *
+     * <p><b>Preconditions:</b> {@code carId} is registered in this simulator.
+     * <p><b>Postconditions:</b> Sets {@code ers.battery_pct = 18.0} and ensures {@code race.gap_behind >= 3.0}.
+     *
+     * @param carId target car identifier
+     * @throws NullPointerException     if {@code carId} is null
+     * @throws IllegalArgumentException if {@code carId} is unknown
+     */
+    public void triggerLowErs(String carId) {
+        Objects.requireNonNull(carId, "carId must not be null");
+        lock.lock();
+        try {
+            MutableCarPhysics car = requireCar(carId);
+            car.ersBatteryPct = 18.0;
+            car.gapOverrideTicksRemaining = STACKED_GAP_OVERRIDE_TICKS;
+            car.overrideGapBehind = 3.2;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Restores {@code carId} to a clean, healthy baseline telemetry state without resetting the whole race.
+     *
+     * <p><b>Preconditions:</b> {@code carId} is registered in this simulator.
+     * <p><b>Postconditions:</b> Clears faults, restores healthy fuel margin, pressure, wear, and ERS.
+     *
+     * @param carId target car identifier
+     * @throws NullPointerException     if {@code carId} is null
+     * @throws IllegalArgumentException if {@code carId} is unknown
+     */
+    public void restoreHealthyCar(String carId) {
+        Objects.requireNonNull(carId, "carId must not be null");
+        lock.lock();
+        try {
+            MutableCarPhysics car = requireCar(carId);
+            restoreCarUnlocked(car);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Sets the safe simulation playback speed multiplier in {@code [0.5, 4.0]} without altering
+     * worker thread pool cadence.
+     *
+     * <p><b>Preconditions:</b> {@code multiplier} is finite and in {@code [MIN_SPEED_MULTIPLIER, MAX_SPEED_MULTIPLIER]}.
+     * <p><b>Postconditions:</b> {@code getSpeedMultiplier() == multiplier}.
+     *
+     * @param multiplier playback speed multiplier (e.g., {@code 1.0}, {@code 2.0}, {@code 4.0})
+     * @throws IllegalArgumentException if {@code multiplier} is NaN, infinite, or outside {@code [0.5, 4.0]}
+     */
+    public void setSpeedMultiplier(double multiplier) {
+        if (!Double.isFinite(multiplier) || multiplier < MIN_SPEED_MULTIPLIER || multiplier > MAX_SPEED_MULTIPLIER) {
+            throw new IllegalArgumentException(
+                    "speedMultiplier must be finite in [" + MIN_SPEED_MULTIPLIER + ", "
+                            + MAX_SPEED_MULTIPLIER + "], got: " + multiplier);
+        }
+        lock.lock();
+        try {
+            this.speedMultiplier = multiplier;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Returns the current simulation playback speed multiplier.
+     *
+     * <p><b>Preconditions:</b> None.
+     * <p><b>Postconditions:</b> Return value is in {@code [MIN_SPEED_MULTIPLIER, MAX_SPEED_MULTIPLIER]}.
+     *
+     * @return current playback speed multiplier
+     */
+    public double getSpeedMultiplier() {
+        lock.lock();
+        try {
+            return speedMultiplier;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Applies one of the curated canonical FIA demonstration scenarios (mirroring
+     * {@code scenarios/race_telemetry.json}) onto the live track and {@code carId}.
+     *
+     * <p><b>Preconditions:</b> {@code scenarioId} is non-null and recognized; {@code carId} is registered.
+     * <p><b>Postconditions:</b> Updates track and/or car telemetry strictly within the 4 physical bounds
+     * and returns the updated immutable {@link TrackStatusSnapshot}.
+     *
+     * @param scenarioId canonical preset identifier ({@code S01_UNDERCUT}, {@code S03_FUEL_VETO_OVERCUT},
+     *                   {@code S04_PIT_CLOSED_RED_FLAG}, {@code S06_PUNCTURE_FUSION}, {@code S07_STINT_CAP},
+     *                   {@code S08_TWO_COMPOUND}, {@code S09_HEAVY_RAIN}, or {@code RESET_CLEAN})
+     * @param carId      target car identifier
+     * @return updated track status snapshot
+     * @throws NullPointerException     if {@code scenarioId} or {@code carId} is null
+     * @throws IllegalArgumentException if {@code scenarioId} is unsupported or {@code carId} is unknown
+     */
+    public TrackStatusSnapshot applyDemoScenario(String scenarioId, String carId) {
+        Objects.requireNonNull(scenarioId, "scenarioId must not be null");
+        Objects.requireNonNull(carId, "carId must not be null");
+        String code = scenarioId.trim().toUpperCase(Locale.ROOT);
+        lock.lock();
+        try {
+            MutableCarPhysics car = requireCar(carId);
+            switch (code) {
+                case "RESET_CLEAN" -> {
+                    trackFlag = "GREEN";
+                    pitOpen = true;
+                    trackWetness = 0.0;
+                    lowGrip = false;
+                    wetRace = false;
+                    paused = false;
+                    speedMultiplier = 1.0;
+                    for (MutableCarPhysics each : cars.values()) {
+                        each.lap = 1;
+                        each.lapsLeft = SILVERSTONE_TOTAL_LAPS - 1;
+                        each.trackProgress = each.initialProgress;
+                        each.compound = each.initialCompound;
+                        each.dryCompoundsUsed = 1;
+                        each.lapsOnSet = 1;
+                        restoreCarUnlocked(each);
+                    }
+                }
+                case "S01_UNDERCUT" -> {
+                    trackFlag = "GREEN";
+                    pitOpen = true;
+                    trackWetness = 0.0;
+                    lowGrip = false;
+                    wetRace = false;
+                    ensureGridMinLapsLeftUnlocked(12);
+                    restoreCarUnlocked(car);
+                    car.compound = TireCompound.MEDIUM;
+                    car.tireWear = 70.0;
+                    car.gapOverrideTicksRemaining = STACKED_GAP_OVERRIDE_TICKS;
+                    car.overrideGapAhead = 1.7;
+                    car.overrideRejoinTraffic = false;
+                }
+                case "S03_FUEL_VETO_OVERCUT" -> {
+                    trackFlag = "GREEN";
+                    pitOpen = true;
+                    trackWetness = 0.0;
+                    lowGrip = false;
+                    wetRace = false;
+                    ensureGridMinLapsLeftUnlocked(12);
+                    restoreCarUnlocked(car);
+                    car.tireWear = 54.0;
+                    car.lapDelta = 0.20;
+                    car.rivalJustPitted = true;
+                    car.rivalInTraffic = true;
+                    car.rivalFlagTicksRemaining = STACKED_RIVAL_OVERRIDE_TICKS;
+                    double required = (car.lapsLeft * car.fuelBurnPerLap) + 1.2;
+                    car.fuelKg = Math.max(0.5, required - 1.4);
+                }
+                case "S04_PIT_CLOSED_RED_FLAG" -> {
+                    trackFlag = "RED";
+                    pitOpen = false;
+                    trackWetness = 0.0;
+                    lowGrip = false;
+                    ensureGridMinLapsLeftUnlocked(12);
+                    car.lapsOnSet = Math.max(car.lapsOnSet, 12);
+                    car.tireWear = Math.max(car.tireWear, 48.0);
+                }
+                case "S06_PUNCTURE_FUSION" -> {
+                    trackFlag = "GREEN";
+                    pitOpen = true;
+                    trackWetness = 0.0;
+                    lowGrip = false;
+                    ensureGridMinLapsLeftUnlocked(12);
+                    car.inPit = false;
+                    car.pitTicksRemaining = 0;
+                    car.pendingPitCompound = null;
+                    car.tirePressurePsi = 15.5;
+                    car.tireWear = clamp(Math.max(car.tireWear, 76.0), 0.0, 100.0);
+                    car.radioTag = "PUNCTURE";
+                    car.radioTagTicksRemaining = STACKED_RADIO_TAG_TICKS;
+                }
+                case "S07_STINT_CAP" -> {
+                    trackFlag = "GREEN";
+                    pitOpen = true;
+                    trackWetness = 0.0;
+                    lowGrip = false;
+                    ensureGridMinLapsLeftUnlocked(12);
+                    restoreCarUnlocked(car);
+                    car.stintCap = 27;
+                    car.lapsOnSet = 26;
+                    car.tireWear = 58.0;
+                }
+                case "S08_TWO_COMPOUND" -> {
+                    trackFlag = "GREEN";
+                    pitOpen = true;
+                    trackWetness = 0.0;
+                    lowGrip = false;
+                    wetRace = false;
+                    for (MutableCarPhysics each : cars.values()) {
+                        each.inPit = false;
+                        each.pitTicksRemaining = 0;
+                        each.pendingPitCompound = null;
+                        each.lap = SILVERSTONE_TOTAL_LAPS - 3;
+                        each.lapsLeft = 3;
+                        each.dryCompoundsUsed = 2;
+                        each.fuelKg = Math.max(10.0, (3 * each.fuelBurnPerLap) + 6.0);
+                        each.fuelSavingActive = false;
+                        each.tireWear = Math.min(each.tireWear, 40.0);
+                        if (!each.compound.isDry()) {
+                            each.compound = TireCompound.MEDIUM;
+                        }
+                    }
+                    restoreCarUnlocked(car);
+                    car.lap = SILVERSTONE_TOTAL_LAPS - 3;
+                    car.lapsLeft = 3;
+                    car.dryCompoundsUsed = 1;
+                    car.compound = TireCompound.MEDIUM;
+                    car.tireWear = 30.0;
+                    car.fuelKg = 12.0;
+                }
+                case "S09_HEAVY_RAIN" -> {
+                    trackFlag = "GREEN";
+                    pitOpen = true;
+                    trackWetness = 48.0;
+                    lowGrip = true;
+                    wetRace = true;
+                    ensureGridMinLapsLeftUnlocked(12);
+                    car.compound = TireCompound.MEDIUM;
+                    car.inPit = false;
+                    car.pitTicksRemaining = 0;
+                    car.pendingPitCompound = null;
+                }
+                case "S10_SC_CHEAP_STOP" -> {
+                    trackFlag = "SC";
+                    pitOpen = true;
+                    trackWetness = 0.0;
+                    lowGrip = false;
+                    wetRace = false;
+                    ensureGridMinLapsLeftUnlocked(15);
+                    restoreCarUnlocked(car);
+                    car.compound = TireCompound.MEDIUM;
+                    car.tireWear = 56.0;
+                }
+                case "S11_OVERTAKE_ATTACK" -> {
+                    trackFlag = "GREEN";
+                    pitOpen = true;
+                    trackWetness = 0.0;
+                    lowGrip = false;
+                    wetRace = false;
+                    ensureGridMinLapsLeftUnlocked(12);
+                    restoreCarUnlocked(car);
+                    car.ersBatteryPct = 76.0;
+                    car.fuelSavingActive = false;
+                    car.gapOverrideTicksRemaining = STACKED_GAP_OVERRIDE_TICKS;
+                    car.overrideGapAhead = 0.68;
+                }
+                case "S12_GRAINING_STAY_OUT" -> {
+                    trackFlag = "GREEN";
+                    pitOpen = true;
+                    trackWetness = 0.0;
+                    lowGrip = false;
+                    wetRace = false;
+                    ensureGridMinLapsLeftUnlocked(12);
+                    restoreCarUnlocked(car);
+                    car.tireWear = 42.0;
+                    car.carcassTemp = 96.0;
+                    car.lapDelta = 0.24;
+                    car.radioTag = "GRAINING";
+                    car.radioTagTicksRemaining = STACKED_RADIO_TAG_TICKS;
+                }
+                default -> throw new IllegalArgumentException("Unsupported demo scenario: " + scenarioId);
+            }
+            return snapshotTrackStatusUnlocked();
         } finally {
             lock.unlock();
         }
@@ -457,7 +859,7 @@ public final class SilverstoneTelemetrySimulator {
                     ? "NONE"
                     : interpretation.extractedTag().trim().toUpperCase(Locale.ROOT);
             car.radioTag = tag;
-            car.radioTagTicksRemaining = 5;
+            car.radioTagTicksRemaining = STACKED_RADIO_TAG_TICKS;
             car.latestRadio = interpretation;
         } finally {
             lock.unlock();
@@ -592,6 +994,24 @@ public final class SilverstoneTelemetrySimulator {
         target.gapAhead = round2(minAhead);
         target.gapBehind = round2(minBehind);
         target.rejoinTraffic = minBehind < 2.2;
+
+        if (target.gapOverrideTicksRemaining > 0) {
+            target.gapOverrideTicksRemaining--;
+            if (target.overrideGapAhead != null) {
+                target.gapAhead = target.overrideGapAhead;
+            }
+            if (target.overrideGapBehind != null) {
+                target.gapBehind = target.overrideGapBehind;
+            }
+            if (target.overrideRejoinTraffic != null) {
+                target.rejoinTraffic = target.overrideRejoinTraffic;
+            }
+            if (target.gapOverrideTicksRemaining == 0) {
+                target.overrideGapAhead = null;
+                target.overrideGapBehind = null;
+                target.overrideRejoinTraffic = null;
+            }
+        }
     }
 
     private TireCompound resolvePitTargetCompound(MutableCarPhysics car, List<String> args) {
@@ -628,6 +1048,27 @@ public final class SilverstoneTelemetrySimulator {
     }
 
     private void executePitStopUnlocked(MutableCarPhysics car, TireCompound nextCompound) {
+        car.inPit = true;
+        car.pitTicksRemaining = PIT_LANE_DURATION_TICKS;
+        car.pendingPitCompound = nextCompound;
+
+        // Notify the car immediately ahead about rival pitting into potential traffic
+        for (MutableCarPhysics other : cars.values()) {
+            if (other != car && !other.inPit) {
+                other.rivalJustPitted = true;
+                other.rivalInTraffic = car.rejoinTraffic;
+                other.rivalFlagTicksRemaining = 35;
+                break;
+            }
+        }
+    }
+
+    private void completePitBoxServiceUnlocked(MutableCarPhysics car) {
+        TireCompound nextCompound = car.pendingPitCompound;
+        if (nextCompound == null) {
+            return;
+        }
+        car.pendingPitCompound = null;
         boolean switchedToNewDry = nextCompound.isDry() && nextCompound != car.compound;
         car.compound = nextCompound;
         if (switchedToNewDry) {
@@ -639,11 +1080,58 @@ public final class SilverstoneTelemetrySimulator {
         car.lapsOnSet = 0;
         car.tirePressurePsi = 22.5;
         car.carcassTemp = 88.0;
-        car.inPit = true;
-        car.pitTicksRemaining = PIT_LANE_DURATION_TICKS;
-        if ("PUNCTURE".equals(car.radioTag)) {
+        if ("PUNCTURE".equals(car.radioTag) || "VIBRATION_SEVERE".equals(car.radioTag)) {
             car.radioTag = "NONE";
             car.radioTagTicksRemaining = 0;
+        }
+    }
+
+    private void ensureGridMinLapsLeftUnlocked(int minLapsLeft) {
+        boolean needsSync = false;
+        for (MutableCarPhysics each : cars.values()) {
+            if (each.lapsLeft < minLapsLeft) {
+                needsSync = true;
+                break;
+            }
+        }
+        if (!needsSync) {
+            return;
+        }
+        int targetLap = Math.max(1, SILVERSTONE_TOTAL_LAPS - minLapsLeft);
+        for (MutableCarPhysics each : cars.values()) {
+            each.lap = targetLap;
+            each.lapsLeft = minLapsLeft;
+            each.fuelKg = (minLapsLeft * each.fuelBurnPerLap) + 8.0;
+        }
+    }
+
+    private void restoreCarUnlocked(MutableCarPhysics car) {
+        car.inPit = false;
+        car.pitTicksRemaining = 0;
+        car.pendingPitCompound = null;
+        car.tireWear = 14.0;
+        car.tirePressurePsi = 22.4;
+        car.stintCap = 0;
+        car.lapsOnSet = Math.min(car.lapsOnSet, 5);
+        car.carcassTemp = 94.0;
+        car.fuelKg = (car.lapsLeft * car.fuelBurnPerLap) + 8.0;
+        car.fuelSavingActive = false;
+        car.ersBatteryPct = 72.0;
+        car.rivalJustPitted = false;
+        car.rivalInTraffic = false;
+        car.rivalFlagTicksRemaining = 0;
+        car.gapOverrideTicksRemaining = 0;
+        car.overrideGapAhead = null;
+        car.overrideGapBehind = null;
+        car.overrideRejoinTraffic = null;
+        car.sectorLossSec = 0.1;
+        car.lapDelta = 0.1;
+        car.activeMode = "BALANCED";
+        car.radioTag = "NONE";
+        car.radioTagTicksRemaining = 0;
+        car.latestRadio = new RadioInterpretation("", "NONE", "FALLBACK", 0L);
+        if (!car.compound.isDry() && trackWetness < 30.0) {
+            car.compound = TireCompound.MEDIUM;
         }
     }
 
@@ -709,12 +1197,15 @@ public final class SilverstoneTelemetrySimulator {
     private static final class MutableCarPhysics {
         private final String carId;
         private final String driverCode;
+        private final TireCompound initialCompound;
+        private final double initialProgress;
         private final double fuelBurnPerLap;
         private int lap = 1;
         private int lapsLeft = SILVERSTONE_TOTAL_LAPS - 1;
         private double trackProgress;
         private boolean inPit = false;
         private int pitTicksRemaining = 0;
+        private TireCompound pendingPitCompound = null;
 
         private TireCompound compound;
         private double tireWear = 8.0;
@@ -733,6 +1224,11 @@ public final class SilverstoneTelemetrySimulator {
         private boolean rejoinTraffic = false;
         private boolean rivalJustPitted = false;
         private boolean rivalInTraffic = false;
+        private int rivalFlagTicksRemaining = 0;
+        private int gapOverrideTicksRemaining = 0;
+        private Double overrideGapAhead = null;
+        private Double overrideGapBehind = null;
+        private Boolean overrideRejoinTraffic = null;
 
         private double sectorLossSec = 0.1;
         private double lapDelta = 0.1;
@@ -745,6 +1241,8 @@ public final class SilverstoneTelemetrySimulator {
         private MutableCarPhysics(CarProfile profile) {
             this.carId = profile.carId;
             this.driverCode = profile.driverCode;
+            this.initialCompound = profile.initialCompound;
+            this.initialProgress = profile.initialProgress;
             this.compound = profile.initialCompound;
             this.trackProgress = profile.initialProgress;
             this.fuelBurnPerLap = profile.fuelBurnPerLap;
