@@ -45,6 +45,10 @@ public final class SilverstoneTelemetrySimulator {
     private static final double RED_FLAG_PROGRESS_MULTIPLIER = 0.0;
     private static final int PIT_LANE_DURATION_TICKS = 45;
     private static final int PIT_BOX_SWAP_REMAINING_TICKS = 22;
+    private static final double PIT_EXIT_TRACK_PROGRESS = 0.055;
+    private static final int STACKED_RIVAL_OVERRIDE_TICKS = 250;
+    private static final int STACKED_GAP_OVERRIDE_TICKS = 200;
+    private static final int STACKED_RADIO_TAG_TICKS = 200;
 
     /** Minimum allowed simulation playback speed multiplier. */
     public static final double MIN_SPEED_MULTIPLIER = 0.5;
@@ -109,11 +113,26 @@ public final class SilverstoneTelemetrySimulator {
         }
         lock.lock();
         try {
+            int gridLap = 1;
+            int gridLapsLeft = SILVERSTONE_TOTAL_LAPS - 1;
+            if (!cars.isEmpty()) {
+                MutableCarPhysics reference = cars.values().iterator().next();
+                gridLap = reference.lap;
+                gridLapsLeft = reference.lapsLeft;
+            }
             List<String> activeIds = new ArrayList<>(carCount);
             for (int i = 0; i < carCount; i++) {
                 CarProfile profile = GRID_PROFILES.get(i);
                 activeIds.add(profile.carId);
-                cars.computeIfAbsent(profile.carId, ignored -> new MutableCarPhysics(profile));
+                final int syncLap = gridLap;
+                final int syncLapsLeft = gridLapsLeft;
+                cars.computeIfAbsent(profile.carId, ignored -> {
+                    MutableCarPhysics added = new MutableCarPhysics(profile);
+                    added.lap = syncLap;
+                    added.lapsLeft = syncLapsLeft;
+                    added.fuelKg = (syncLapsLeft * added.fuelBurnPerLap) + 8.0;
+                    return added;
+                });
             }
             cars.keySet().retainAll(activeIds);
             return List.copyOf(activeIds);
@@ -170,8 +189,11 @@ public final class SilverstoneTelemetrySimulator {
                         completePitBoxServiceUnlocked(car);
                     }
                     car.inPit = car.pitTicksRemaining > 0;
-                    if (!car.inPit && car.pendingPitCompound != null) {
-                        completePitBoxServiceUnlocked(car);
+                    if (!car.inPit) {
+                        if (car.pendingPitCompound != null) {
+                            completePitBoxServiceUnlocked(car);
+                        }
+                        car.trackProgress = PIT_EXIT_TRACK_PROGRESS;
                     }
                 } else {
                     car.inPit = false;
@@ -431,7 +453,7 @@ public final class SilverstoneTelemetrySimulator {
             car.tirePressurePsi = 15.5;
             car.tireWear = clamp(Math.max(car.tireWear, 78.0), 0.0, 100.0);
             car.radioTag = "PUNCTURE";
-            car.radioTagTicksRemaining = 25;
+            car.radioTagTicksRemaining = STACKED_RADIO_TAG_TICKS;
             car.latestRadio = new RadioInterpretation(
                     "Rear left puncture, severe vibration!", "PUNCTURE", "FALLBACK", 0L);
         } finally {
@@ -460,7 +482,7 @@ public final class SilverstoneTelemetrySimulator {
             }
             car.tireWear = 72.0;
             car.carcassTemp = 104.0;
-            car.gapOverrideTicksRemaining = 30;
+            car.gapOverrideTicksRemaining = STACKED_GAP_OVERRIDE_TICKS;
             car.overrideGapAhead = 1.7;
             car.overrideRejoinTraffic = false;
         } finally {
@@ -509,7 +531,7 @@ public final class SilverstoneTelemetrySimulator {
             MutableCarPhysics car = requireCar(carId);
             car.rivalJustPitted = true;
             car.rivalInTraffic = true;
-            car.rivalFlagTicksRemaining = 50;
+            car.rivalFlagTicksRemaining = STACKED_RIVAL_OVERRIDE_TICKS;
             car.tireWear = Math.min(car.tireWear, 54.0);
             car.lapDelta = 0.20;
         } finally {
@@ -533,7 +555,7 @@ public final class SilverstoneTelemetrySimulator {
         try {
             MutableCarPhysics car = requireCar(carId);
             car.ersBatteryPct = 18.0;
-            car.gapOverrideTicksRemaining = 30;
+            car.gapOverrideTicksRemaining = STACKED_GAP_OVERRIDE_TICKS;
             car.overrideGapBehind = 3.2;
         } finally {
             lock.unlock();
@@ -635,6 +657,12 @@ public final class SilverstoneTelemetrySimulator {
                     paused = false;
                     speedMultiplier = 1.0;
                     for (MutableCarPhysics each : cars.values()) {
+                        each.lap = 1;
+                        each.lapsLeft = SILVERSTONE_TOTAL_LAPS - 1;
+                        each.trackProgress = each.initialProgress;
+                        each.compound = each.initialCompound;
+                        each.dryCompoundsUsed = 1;
+                        each.lapsOnSet = 1;
                         restoreCarUnlocked(each);
                     }
                 }
@@ -644,10 +672,11 @@ public final class SilverstoneTelemetrySimulator {
                     trackWetness = 0.0;
                     lowGrip = false;
                     wetRace = false;
+                    ensureGridMinLapsLeftUnlocked(12);
                     restoreCarUnlocked(car);
                     car.compound = TireCompound.MEDIUM;
                     car.tireWear = 70.0;
-                    car.gapOverrideTicksRemaining = 35;
+                    car.gapOverrideTicksRemaining = STACKED_GAP_OVERRIDE_TICKS;
                     car.overrideGapAhead = 1.7;
                     car.overrideRejoinTraffic = false;
                 }
@@ -657,12 +686,13 @@ public final class SilverstoneTelemetrySimulator {
                     trackWetness = 0.0;
                     lowGrip = false;
                     wetRace = false;
+                    ensureGridMinLapsLeftUnlocked(12);
                     restoreCarUnlocked(car);
                     car.tireWear = 54.0;
                     car.lapDelta = 0.20;
                     car.rivalJustPitted = true;
                     car.rivalInTraffic = true;
-                    car.rivalFlagTicksRemaining = 60;
+                    car.rivalFlagTicksRemaining = STACKED_RIVAL_OVERRIDE_TICKS;
                     double required = (car.lapsLeft * car.fuelBurnPerLap) + 1.2;
                     car.fuelKg = Math.max(0.5, required - 1.4);
                 }
@@ -671,6 +701,7 @@ public final class SilverstoneTelemetrySimulator {
                     pitOpen = false;
                     trackWetness = 0.0;
                     lowGrip = false;
+                    ensureGridMinLapsLeftUnlocked(12);
                     car.lapsOnSet = Math.max(car.lapsOnSet, 12);
                     car.tireWear = Math.max(car.tireWear, 48.0);
                 }
@@ -679,19 +710,21 @@ public final class SilverstoneTelemetrySimulator {
                     pitOpen = true;
                     trackWetness = 0.0;
                     lowGrip = false;
+                    ensureGridMinLapsLeftUnlocked(12);
                     car.inPit = false;
                     car.pitTicksRemaining = 0;
                     car.pendingPitCompound = null;
                     car.tirePressurePsi = 15.5;
                     car.tireWear = clamp(Math.max(car.tireWear, 76.0), 0.0, 100.0);
                     car.radioTag = "PUNCTURE";
-                    car.radioTagTicksRemaining = 30;
+                    car.radioTagTicksRemaining = STACKED_RADIO_TAG_TICKS;
                 }
                 case "S07_STINT_CAP" -> {
                     trackFlag = "GREEN";
                     pitOpen = true;
                     trackWetness = 0.0;
                     lowGrip = false;
+                    ensureGridMinLapsLeftUnlocked(12);
                     restoreCarUnlocked(car);
                     car.stintCap = 27;
                     car.lapsOnSet = 26;
@@ -703,6 +736,20 @@ public final class SilverstoneTelemetrySimulator {
                     trackWetness = 0.0;
                     lowGrip = false;
                     wetRace = false;
+                    for (MutableCarPhysics each : cars.values()) {
+                        each.inPit = false;
+                        each.pitTicksRemaining = 0;
+                        each.pendingPitCompound = null;
+                        each.lap = SILVERSTONE_TOTAL_LAPS - 3;
+                        each.lapsLeft = 3;
+                        each.dryCompoundsUsed = 2;
+                        each.fuelKg = Math.max(10.0, (3 * each.fuelBurnPerLap) + 6.0);
+                        each.fuelSavingActive = false;
+                        each.tireWear = Math.min(each.tireWear, 40.0);
+                        if (!each.compound.isDry()) {
+                            each.compound = TireCompound.MEDIUM;
+                        }
+                    }
                     restoreCarUnlocked(car);
                     car.lap = SILVERSTONE_TOTAL_LAPS - 3;
                     car.lapsLeft = 3;
@@ -717,6 +764,7 @@ public final class SilverstoneTelemetrySimulator {
                     trackWetness = 48.0;
                     lowGrip = true;
                     wetRace = true;
+                    ensureGridMinLapsLeftUnlocked(12);
                     car.compound = TireCompound.MEDIUM;
                     car.inPit = false;
                     car.pitTicksRemaining = 0;
@@ -728,10 +776,10 @@ public final class SilverstoneTelemetrySimulator {
                     trackWetness = 0.0;
                     lowGrip = false;
                     wetRace = false;
+                    ensureGridMinLapsLeftUnlocked(15);
                     restoreCarUnlocked(car);
                     car.compound = TireCompound.MEDIUM;
                     car.tireWear = 56.0;
-                    car.lapsLeft = Math.max(car.lapsLeft, 12);
                 }
                 case "S11_OVERTAKE_ATTACK" -> {
                     trackFlag = "GREEN";
@@ -739,10 +787,11 @@ public final class SilverstoneTelemetrySimulator {
                     trackWetness = 0.0;
                     lowGrip = false;
                     wetRace = false;
+                    ensureGridMinLapsLeftUnlocked(12);
                     restoreCarUnlocked(car);
                     car.ersBatteryPct = 76.0;
                     car.fuelSavingActive = false;
-                    car.gapOverrideTicksRemaining = 55;
+                    car.gapOverrideTicksRemaining = STACKED_GAP_OVERRIDE_TICKS;
                     car.overrideGapAhead = 0.68;
                 }
                 case "S12_GRAINING_STAY_OUT" -> {
@@ -751,12 +800,13 @@ public final class SilverstoneTelemetrySimulator {
                     trackWetness = 0.0;
                     lowGrip = false;
                     wetRace = false;
+                    ensureGridMinLapsLeftUnlocked(12);
                     restoreCarUnlocked(car);
                     car.tireWear = 42.0;
                     car.carcassTemp = 96.0;
                     car.lapDelta = 0.24;
                     car.radioTag = "GRAINING";
-                    car.radioTagTicksRemaining = 45;
+                    car.radioTagTicksRemaining = STACKED_RADIO_TAG_TICKS;
                 }
                 default -> throw new IllegalArgumentException("Unsupported demo scenario: " + scenarioId);
             }
@@ -809,7 +859,7 @@ public final class SilverstoneTelemetrySimulator {
                     ? "NONE"
                     : interpretation.extractedTag().trim().toUpperCase(Locale.ROOT);
             car.radioTag = tag;
-            car.radioTagTicksRemaining = 25;
+            car.radioTagTicksRemaining = STACKED_RADIO_TAG_TICKS;
             car.latestRadio = interpretation;
         } finally {
             lock.unlock();
@@ -1036,6 +1086,25 @@ public final class SilverstoneTelemetrySimulator {
         }
     }
 
+    private void ensureGridMinLapsLeftUnlocked(int minLapsLeft) {
+        boolean needsSync = false;
+        for (MutableCarPhysics each : cars.values()) {
+            if (each.lapsLeft < minLapsLeft) {
+                needsSync = true;
+                break;
+            }
+        }
+        if (!needsSync) {
+            return;
+        }
+        int targetLap = Math.max(1, SILVERSTONE_TOTAL_LAPS - minLapsLeft);
+        for (MutableCarPhysics each : cars.values()) {
+            each.lap = targetLap;
+            each.lapsLeft = minLapsLeft;
+            each.fuelKg = (minLapsLeft * each.fuelBurnPerLap) + 8.0;
+        }
+    }
+
     private void restoreCarUnlocked(MutableCarPhysics car) {
         car.inPit = false;
         car.pitTicksRemaining = 0;
@@ -1055,6 +1124,9 @@ public final class SilverstoneTelemetrySimulator {
         car.overrideGapAhead = null;
         car.overrideGapBehind = null;
         car.overrideRejoinTraffic = null;
+        car.sectorLossSec = 0.1;
+        car.lapDelta = 0.1;
+        car.activeMode = "BALANCED";
         car.radioTag = "NONE";
         car.radioTagTicksRemaining = 0;
         car.latestRadio = new RadioInterpretation("", "NONE", "FALLBACK", 0L);
@@ -1125,6 +1197,8 @@ public final class SilverstoneTelemetrySimulator {
     private static final class MutableCarPhysics {
         private final String carId;
         private final String driverCode;
+        private final TireCompound initialCompound;
+        private final double initialProgress;
         private final double fuelBurnPerLap;
         private int lap = 1;
         private int lapsLeft = SILVERSTONE_TOTAL_LAPS - 1;
@@ -1167,6 +1241,8 @@ public final class SilverstoneTelemetrySimulator {
         private MutableCarPhysics(CarProfile profile) {
             this.carId = profile.carId;
             this.driverCode = profile.driverCode;
+            this.initialCompound = profile.initialCompound;
+            this.initialProgress = profile.initialProgress;
             this.compound = profile.initialCompound;
             this.trackProgress = profile.initialProgress;
             this.fuelBurnPerLap = profile.fuelBurnPerLap;
