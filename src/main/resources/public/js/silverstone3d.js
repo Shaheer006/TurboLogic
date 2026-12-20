@@ -1,12 +1,11 @@
 /**
  * Authentic Silverstone Grand Prix 3/4 3D circuit renderer (Three.js):
- * - True-to-map 18-turn Silverstone GP spline (Hamilton Straight -> Abbey -> Village -> Loop ->
- *   Wellington Straight -> Brooklands/Luffield -> Woodcote -> Copse -> Maggotts/Becketts/Chapel ->
- *   Hangar Straight -> Stowe -> Vale -> Club) + inner Pit Lane.
- * - Lightweight procedural canvas textures (mown British turf infield, grained asphalt with racing
- *   line, dark gravel runoff traps, red/white apex kerbs, checkered Start/Finish line, S1/S2/S3 line).
- * - Smooth 60fps constant-velocity dead-reckoning interpolation (zero lunge/brake stuttering).
- * - Sculpted 3D F1 cars with compound wheel rims + floating 2D HTML driver labels & corner callouts.
+ * - True-to-map 18-turn Silverstone GP spline + inner Pit Lane.
+ * - Lightweight procedural canvas textures: varied British mown turf infield, grained asphalt
+ *   with rubbered racing groove, gravel runoff traps, red/white kerbs, checkered Start/Finish line,
+ *   staggered FIA grid boxes, 5-pod start gantry, Main Grandstand, and Silverstone Pit Wing.
+ * - Glass-smooth 60fps constant-velocity interpolation locked to backend speed multiplier (zero stutter).
+ * - Sculpted 3D F1 cars with compound wheel rims + stable click-on-pointerdown driver labels.
  */
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 
@@ -27,14 +26,14 @@ const COMPOUND_CSS = {
 };
 
 const CAR_LIVERY_COLORS = [
-    0x1e5bc6, // VER - Red Bull blue
-    0x00d2be, // HAM - Mercedes teal
-    0xff8000, // NOR - McLaren papaya
-    0xdc0000, // LEC - Ferrari red
-    0xf59600, // PIA - McLaren
-    0x6cd3bf, // RUS - Mercedes
-    0x229971, // ALO - Aston green
-    0x3b82f6  // SAI - Williams blue
+    0x1e5bc6, // VER
+    0x00d2be, // HAM
+    0xff8000, // NOR
+    0xdc0000, // LEC
+    0xf59600, // PIA
+    0x6cd3bf, // RUS
+    0x229971, // ALO
+    0x3b82f6  // SAI
 ];
 
 // Accurate 32-point closed Silverstone GP layout matching official FIA circuit map
@@ -73,7 +72,6 @@ const SILVERSTONE_POINTS = [
     [-14.5, -19.5] // T18 Club
 ];
 
-// Inner pit lane parallel to Hamilton Straight
 const PIT_LANE_POINTS = [
     [-12.6, -16.2],
     [-9.5, -13.6],
@@ -81,26 +79,25 @@ const PIT_LANE_POINTS = [
     [-2.4, -7.8]
 ];
 
-// Subtle landmark labels projected onto the 3D scene
 const CORNER_LANDMARKS = [
-    { name: 'START / PIT', pos: [-9.2, 0.5, -19.2] },
-    { name: 'ABBEY', pos: [2.4, 0.5, -8.0] },
-    { name: 'LOOP', pos: [-5.5, 0.5, 7.2] },
+    { name: 'START / WING', pos: [-5.8, 0.6, -18.8] },
+    { name: 'ABBEY', pos: [2.6, 0.5, -7.8] },
+    { name: 'LOOP', pos: [-5.8, 0.5, 7.2] },
     { name: 'WELLINGTON', pos: [12.5, 0.5, 4.2] },
     { name: 'LUFFIELD', pos: [14.5, 0.5, -18.5] },
-    { name: 'COPSE', pos: [29.2, 0.5, 11.8] },
-    { name: 'MAGGOTTS · BECKETTS', pos: [3.2, 0.5, 20.6] },
+    { name: 'COPSE', pos: [29.4, 0.5, 11.8] },
+    { name: 'MAGGOTTS · BECKETTS', pos: [3.2, 0.5, 20.8] },
     { name: 'HANGAR', pos: [-17.5, 0.5, 13.0] },
     { name: 'STOWE', pos: [-31.0, 0.5, 1.0] },
-    { name: 'CLUB', pos: [-16.2, 0.5, -21.8] }
+    { name: 'CLUB', pos: [-16.6, 0.5, -21.8] }
 ];
 
 const GRAVEL_TRAPS = [
-    { x: -29.2, z: 1.4, rx: 3.6, rz: 4.8, rot: 0.2 },   // Stowe outer
-    { x: 28.0, z: 12.8, rx: 3.4, rz: 4.0, rot: -0.4 },  // Copse outer
-    { x: 11.8, z: -16.6, rx: 3.2, rz: 2.6, rot: 0.3 },  // Luffield outer
-    { x: -15.5, z: -21.2, rx: 3.5, rz: 2.2, rot: -0.2 },// Club outer
-    { x: 1.5, z: -8.6, rx: 2.6, rz: 2.2, rot: 0.1 }     // Abbey outer
+    { x: -29.2, z: 1.4, rx: 3.8, rz: 5.0, rot: 0.2 },
+    { x: 28.0, z: 12.8, rx: 3.6, rz: 4.2, rot: -0.4 },
+    { x: 11.8, z: -16.6, rx: 3.3, rz: 2.7, rot: 0.3 },
+    { x: -15.5, z: -21.2, rx: 3.5, rz: 2.2, rot: -0.2 },
+    { x: 1.6, z: -8.6, rx: 2.6, rz: 2.2, rot: 0.1 }
 ];
 
 export class SilverstoneTrackView {
@@ -114,6 +111,9 @@ export class SilverstoneTrackView {
         this.selectedCarId = 'CAR-01';
         this.cameraMode = 'iso';
         this.isPaused = false;
+        this.simSpeedMultiplier = 1.0;
+        this.currentFlag = 'GREEN';
+        this.currentWetness = 0.0;
         this.lastAnimTime = performance.now();
 
         this.raycaster = new THREE.Raycaster();
@@ -131,8 +131,8 @@ export class SilverstoneTrackView {
         const height = Math.max(240, this.host.clientHeight);
 
         this.scene = new THREE.Scene();
-        this.scene.background = new THREE.Color(0x0b1015);
-        this.scene.fog = new THREE.Fog(0x0b1015, 85, 175);
+        this.scene.background = new THREE.Color(0x0c1311);
+        this.scene.fog = new THREE.Fog(0x0c1311, 95, 185);
 
         this.camera = new THREE.PerspectiveCamera(38, width / height, 0.5, 260);
         this.setCameraMode('iso');
@@ -144,31 +144,30 @@ export class SilverstoneTrackView {
         this.host.innerHTML = '';
         this.host.appendChild(this.renderer.domElement);
 
-        // Crisp overcast Silverstone lighting
-        const hemi = new THREE.HemisphereLight(0xdbe8f5, 0x1a261e, 0.85);
+        const hemi = new THREE.HemisphereLight(0xe2eef8, 0x1c3123, 0.92);
         this.scene.add(hemi);
 
-        const sun = new THREE.DirectionalLight(0xffffff, 0.92);
-        sun.position.set(28, 52, 30);
+        const sun = new THREE.DirectionalLight(0xfffcf5, 0.96);
+        sun.position.set(28, 54, 30);
         this.scene.add(sun);
 
-        const fill = new THREE.DirectionalLight(0x88a2bd, 0.32);
-        fill.position.set(-36, 24, -28);
+        const fill = new THREE.DirectionalLight(0x88a9c4, 0.34);
+        fill.position.set(-38, 26, -28);
         this.scene.add(fill);
     }
 
     _buildTerrainAndCircuit() {
-        // 1. Procedural mown dark British turf infield plane (lightweight 256x256 CanvasTexture)
+        // 1. Richer procedural British turf infield with natural meadow variation & mown strips
         const grassTex = this._createTurfTexture();
         const ground = new THREE.Mesh(
-            new THREE.PlaneGeometry(150, 115),
+            new THREE.PlaneGeometry(160, 125),
             new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.96, metalness: 0.0 })
         );
         ground.rotation.x = -Math.PI / 2;
         ground.position.set(0, -0.08, 0);
         this.scene.add(ground);
 
-        // 2. Subtle gravel runoff traps around key corners
+        // 2. Gravel runoff traps around key braking zones
         const gravelTex = this._createGravelTexture();
         const gravelMat = new THREE.MeshStandardMaterial({ map: gravelTex, roughness: 0.98 });
         GRAVEL_TRAPS.forEach((trap) => {
@@ -180,7 +179,7 @@ export class SilverstoneTrackView {
             this.scene.add(mesh);
         });
 
-        // 3. Silverstone closed Catmull-Rom spline + inner pit spline
+        // 3. Silverstone closed spline + inner pit spline
         const vectors = SILVERSTONE_POINTS.map(([x, z]) => new THREE.Vector3(x, 0, z));
         this.trackCurve = new THREE.CatmullRomCurve3(vectors, true, 'centripetal', 0.45);
 
@@ -190,7 +189,7 @@ export class SilverstoneTrackView {
         const segments = 360;
         const halfWidth = 1.48;
 
-        // Track verge / kerb apron slightly wider underneath the asphalt
+        // Track verge / red-and-white FIA kerb apron
         const kerbTex = this._createKerbTexture();
         const kerbRibbon = this._createTexturedRibbon(this.trackCurve, segments, halfWidth + 0.30, 0.008, 95);
         this.scene.add(new THREE.Mesh(
@@ -198,7 +197,7 @@ export class SilverstoneTrackView {
             new THREE.MeshStandardMaterial({ map: kerbTex, roughness: 0.85 })
         ));
 
-        // Main procedural grained asphalt ribbon with rubbered-in racing groove
+        // Main procedural grained asphalt ribbon with rubbered racing groove
         const asphaltTex = this._createAsphaltTexture();
         const trackRibbon = this._createTexturedRibbon(this.trackCurve, segments, halfWidth, 0.028, 70);
         this.asphaltMaterial = new THREE.MeshStandardMaterial({
@@ -209,18 +208,18 @@ export class SilverstoneTrackView {
         });
         this.scene.add(new THREE.Mesh(trackRibbon, this.asphaltMaterial));
 
-        // Crisp white FIA track-limit lines on both edges
-        this._addEdgeLine(this.trackCurve, segments, halfWidth - 0.08, 0xe2e8f0, 0.72);
-        this._addEdgeLine(this.trackCurve, segments, -(halfWidth - 0.08), 0xe2e8f0, 0.72);
+        // Crisp white FIA track-limit lines
+        this._addEdgeLine(this.trackCurve, segments, halfWidth - 0.08, 0xe8eef5, 0.78);
+        this._addEdgeLine(this.trackCurve, segments, -(halfWidth - 0.08), 0xe8eef5, 0.78);
 
-        // Sector-colored thin telemetry centreline (S1 Red, S2 Cyan, S3 Yellow — matches uploaded map)
+        // Sector-colored thin telemetry centreline (S1 Red, S2 Cyan, S3 Yellow)
         this._addSectorCentreLines(segments);
 
-        // Pit lane asphalt ribbon + pit-wall divider
-        const pitRibbon = this._createTexturedRibbon(this.pitCurve, 64, 0.78, 0.022, 16);
+        // Pit lane asphalt ribbon + pit-wall speed-limit line
+        const pitRibbon = this._createTexturedRibbon(this.pitCurve, 64, 0.80, 0.022, 16);
         this.scene.add(new THREE.Mesh(
             pitRibbon,
-            new THREE.MeshStandardMaterial({ map: asphaltTex, color: 0xb8c2d0, roughness: 0.9 })
+            new THREE.MeshStandardMaterial({ map: asphaltTex, color: 0xbac4d2, roughness: 0.9 })
         ));
         this.pitLineMaterial = new THREE.LineBasicMaterial({ color: 0xf5c518 });
         const pitLineGeo = new THREE.BufferGeometry().setFromPoints(
@@ -228,8 +227,8 @@ export class SilverstoneTrackView {
         );
         this.scene.add(new THREE.Line(pitLineGeo, this.pitLineMaterial));
 
-        // Checkered Start/Finish line + overhead gantry
-        this._addStartFinishLineAndGantry();
+        // Realistic Start/Finish line, FIA grid boxes, 5-pod gantry, Main Grandstand, & Pit Wing
+        this._addStartFinishComplex();
 
         // Selection ground ring around active car
         const ringGeo = new THREE.RingGeometry(1.12, 1.38, 32);
@@ -245,29 +244,44 @@ export class SilverstoneTrackView {
 
     _createTurfTexture() {
         const canvas = document.createElement('canvas');
-        canvas.width = 256;
-        canvas.height = 256;
+        canvas.width = 512;
+        canvas.height = 512;
         const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#141f18';
-        ctx.fillRect(0, 0, 256, 256);
 
-        // Subtle British mown-turf stripes
-        ctx.fillStyle = '#17251c';
-        for (let y = 0; y < 256; y += 32) {
-            ctx.fillRect(0, y, 256, 16);
+        // Rich dark British Silverstone lawn base
+        ctx.fillStyle = '#183020';
+        ctx.fillRect(0, 0, 512, 512);
+
+        // Alternated mown turf strips
+        for (let y = 0; y < 512; y += 32) {
+            ctx.fillStyle = (y / 32) % 2 === 0 ? '#1d3926' : '#152a1c';
+            ctx.fillRect(0, y, 512, 32);
         }
-        // Fine grass grain
-        for (let i = 0; i < 1600; i++) {
-            const x = (i * 73) % 256;
-            const y = (i * 137) % 256;
-            ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.06)';
+
+        // Organic sunlit & shaded grass patches for natural field depth
+        const patchColors = ['rgba(46, 98, 58, 0.16)', 'rgba(15, 32, 20, 0.22)', 'rgba(58, 108, 62, 0.10)'];
+        for (let i = 0; i < 42; i++) {
+            const px = (i * 131 + 37) % 512;
+            const py = (i * 197 + 61) % 512;
+            const rad = 28 + (i % 5) * 16;
+            ctx.fillStyle = patchColors[i % patchColors.length];
+            ctx.beginPath();
+            ctx.arc(px, py, rad, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Subtle fine turf grain
+        for (let i = 0; i < 4800; i++) {
+            const x = (i * 73) % 512;
+            const y = (i * 139) % 512;
+            ctx.fillStyle = i % 2 === 0 ? 'rgba(180,225,180,0.035)' : 'rgba(0,0,0,0.07)';
             ctx.fillRect(x, y, 2, 2);
         }
 
         const tex = new THREE.CanvasTexture(canvas);
         tex.wrapS = THREE.RepeatWrapping;
         tex.wrapT = THREE.RepeatWrapping;
-        tex.repeat.set(16, 12);
+        tex.repeat.set(9, 7);
         return tex;
     }
 
@@ -276,12 +290,12 @@ export class SilverstoneTrackView {
         canvas.width = 128;
         canvas.height = 128;
         const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#2d2b28';
+        ctx.fillStyle = '#38332c';
         ctx.fillRect(0, 0, 128, 128);
-        for (let i = 0; i < 1200; i++) {
+        for (let i = 0; i < 1400; i++) {
             const x = (i * 53) % 128;
             const y = (i * 97) % 128;
-            ctx.fillStyle = i % 3 === 0 ? '#3d3933' : '#23211e';
+            ctx.fillStyle = i % 3 === 0 ? '#4d463c' : '#2a2621';
             ctx.fillRect(x, y, 2, 2);
         }
         const tex = new THREE.CanvasTexture(canvas);
@@ -297,21 +311,18 @@ export class SilverstoneTrackView {
         canvas.height = 256;
         const ctx = canvas.getContext('2d');
 
-        // Base dark tarmac
-        ctx.fillStyle = '#2a303b';
+        ctx.fillStyle = '#2d333e';
         ctx.fillRect(0, 0, 256, 256);
 
-        // Darker rubbered-in centre racing groove
         const groove = ctx.createLinearGradient(0, 0, 256, 0);
         groove.addColorStop(0.0, 'rgba(12,15,20,0.0)');
         groove.addColorStop(0.32, 'rgba(12,15,20,0.34)');
-        groove.addColorStop(0.5, 'rgba(10,12,16,0.42)');
+        groove.addColorStop(0.5, 'rgba(10,12,16,0.44)');
         groove.addColorStop(0.68, 'rgba(12,15,20,0.34)');
         groove.addColorStop(1.0, 'rgba(12,15,20,0.0)');
         ctx.fillStyle = groove;
         ctx.fillRect(0, 0, 256, 256);
 
-        // Aggregate asphalt speckle
         for (let i = 0; i < 3200; i++) {
             const x = (i * 89) % 256;
             const y = (i * 151) % 256;
@@ -330,9 +341,9 @@ export class SilverstoneTrackView {
         canvas.width = 64;
         canvas.height = 64;
         const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#d4dce6';
+        ctx.fillStyle = '#dde4ec';
         ctx.fillRect(0, 0, 64, 32);
-        ctx.fillStyle = '#c81e1e';
+        ctx.fillStyle = '#cc1d1d';
         ctx.fillRect(0, 32, 64, 32);
 
         const tex = new THREE.CanvasTexture(canvas);
@@ -395,17 +406,12 @@ export class SilverstoneTrackView {
     }
 
     _addSectorCentreLines(segments) {
-        this.sectorMaterials = [
-            new THREE.LineBasicMaterial({ color: 0xe10600, transparent: true, opacity: 0.72 }), // Sector 1 Red
-            new THREE.LineBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.72 }), // Sector 2 Cyan
-            new THREE.LineBasicMaterial({ color: 0xf5c518, transparent: true, opacity: 0.72 })  // Sector 3 Yellow
+        const mats = [
+            new THREE.LineBasicMaterial({ color: 0xe10600, transparent: true, opacity: 0.68 }),
+            new THREE.LineBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.68 }),
+            new THREE.LineBasicMaterial({ color: 0xf5c518, transparent: true, opacity: 0.68 })
         ];
-        const ranges = [
-            [0.00, 0.30, this.sectorMaterials[0]],
-            [0.30, 0.72, this.sectorMaterials[1]],
-            [0.72, 1.00, this.sectorMaterials[2]]
-        ];
-        ranges.forEach(([startT, endT, mat]) => {
+        [[0.00, 0.30, mats[0]], [0.30, 0.72, mats[1]], [0.72, 1.00, mats[2]]].forEach(([startT, endT, mat]) => {
             const pts = [];
             const steps = Math.round((endT - startT) * segments);
             for (let i = 0; i <= steps; i++) {
@@ -418,58 +424,168 @@ export class SilverstoneTrackView {
         });
     }
 
-    _addStartFinishLineAndGantry() {
-        const startPos = this.trackCurve.getPointAt(0);
-        const tangent = this.trackCurve.getTangentAt(0).normalize();
+    _addStartFinishComplex() {
+        const startPos = this.trackCurve.getPointAt(0.015);
+        const tangent = this.trackCurve.getTangentAt(0.015).normalize();
         const angle = Math.atan2(tangent.x, tangent.z);
 
-        // Painted checkered start/finish strip on asphalt
+        const complex = new THREE.Group();
+        complex.position.set(startPos.x, 0, startPos.z);
+        complex.rotation.y = angle;
+
+        // 1. Realistic checkered finish strip + solid white FIA timing line
         const checkerCanvas = document.createElement('canvas');
-        checkerCanvas.width = 64;
-        checkerCanvas.height = 16;
+        checkerCanvas.width = 128;
+        checkerCanvas.height = 32;
         const cctx = checkerCanvas.getContext('2d');
-        for (let x = 0; x < 8; x++) {
-            for (let y = 0; y < 2; y++) {
-                cctx.fillStyle = (x + y) % 2 === 0 ? '#f1f5f9' : '#11161f';
-                cctx.fillRect(x * 8, y * 8, 8, 8);
+        cctx.fillStyle = '#f8fafc';
+        cctx.fillRect(0, 0, 128, 5);
+        for (let x = 0; x < 16; x++) {
+            for (let y = 0; y < 3; y++) {
+                cctx.fillStyle = (x + y) % 2 === 0 ? '#f1f5f9' : '#12161e';
+                cctx.fillRect(x * 8, 6 + y * 8, 8, 8);
             }
         }
         const checkerTex = new THREE.CanvasTexture(checkerCanvas);
         checkerTex.magFilter = THREE.NearestFilter;
 
         const finishStrip = new THREE.Mesh(
-            new THREE.PlaneGeometry(2.9, 0.72),
+            new THREE.PlaneGeometry(2.85, 0.92),
             new THREE.MeshBasicMaterial({ map: checkerTex })
         );
         finishStrip.rotation.x = -Math.PI / 2;
-        finishStrip.rotation.z = -angle;
-        finishStrip.position.set(startPos.x, 0.056, startPos.z);
-        this.scene.add(finishStrip);
+        finishStrip.position.set(0, 0.058, 0);
+        complex.add(finishStrip);
 
-        // Overhead pit-wall start gantry
-        const gantry = new THREE.Group();
-        const pillarGeo = new THREE.BoxGeometry(0.18, 2.35, 0.18);
-        const pillarMat = new THREE.MeshStandardMaterial({ color: 0x4b576b });
+        // 2. Staggered white F1 starting grid brackets behind start/finish line
+        const gridLineMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.78 });
+        for (let slot = 0; slot < 6; slot++) {
+            const xOff = slot % 2 === 0 ? -0.62 : 0.62;
+            const zOff = -1.6 - slot * 1.05;
+            const frontBar = new THREE.Mesh(new THREE.PlaneGeometry(0.74, 0.09), gridLineMat);
+            frontBar.rotation.x = -Math.PI / 2;
+            frontBar.position.set(xOff, 0.056, zOff);
+            complex.add(frontBar);
 
-        const leftPillar = new THREE.Mesh(pillarGeo, pillarMat);
-        leftPillar.position.set(-1.95, 1.18, 0);
-        const rightPillar = new THREE.Mesh(pillarGeo, pillarMat);
-        rightPillar.position.set(1.95, 1.18, 0);
+            const leftTick = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 0.34), gridLineMat);
+            leftTick.rotation.x = -Math.PI / 2;
+            leftTick.position.set(xOff - 0.34, 0.056, zOff - 0.16);
+            complex.add(leftTick);
 
-        const beam = new THREE.Mesh(
-            new THREE.BoxGeometry(4.1, 0.34, 0.32),
-            new THREE.MeshStandardMaterial({ color: 0x161c27 })
-        );
-        beam.position.set(0, 2.30, 0);
+            const rightTick = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 0.34), gridLineMat);
+            rightTick.rotation.x = -Math.PI / 2;
+            rightTick.position.set(xOff + 0.34, 0.056, zOff - 0.16);
+            complex.add(rightTick);
+        }
+
+        // 3. Overhead Start Gantry with 5 FIA LED start-light pods
+        const steelMat = new THREE.MeshStandardMaterial({ color: 0x4b576b, roughness: 0.5, metalness: 0.5 });
+        const darkFrameMat = new THREE.MeshStandardMaterial({ color: 0x151b26, roughness: 0.6 });
+        const pillarGeo = new THREE.BoxGeometry(0.20, 2.55, 0.20);
+
+        const leftPillar = new THREE.Mesh(pillarGeo, steelMat);
+        leftPillar.position.set(-2.05, 1.28, 0);
+        const rightPillar = new THREE.Mesh(pillarGeo, steelMat);
+        rightPillar.position.set(2.05, 1.28, 0);
+
+        const truss = new THREE.Mesh(new THREE.BoxGeometry(4.35, 0.42, 0.36), darkFrameMat);
+        truss.position.set(0, 2.48, 0);
 
         this.gantryStatusMat = new THREE.MeshBasicMaterial({ color: 0x3fb950 });
-        const statusStrip = new THREE.Mesh(new THREE.BoxGeometry(4.12, 0.10, 0.35), this.gantryStatusMat);
-        statusStrip.position.set(0, 2.12, 0);
+        for (let pod = -2; pod <= 2; pod++) {
+            const housing = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.46, 0.24), darkFrameMat);
+            housing.position.set(pod * 0.62, 2.02, 0.16);
+            complex.add(housing);
 
-        gantry.add(leftPillar, rightPillar, beam, statusStrip);
-        gantry.position.set(startPos.x, 0, startPos.z);
-        gantry.rotation.y = angle;
-        this.scene.add(gantry);
+            const led = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.14, 0.27), this.gantryStatusMat);
+            led.position.set(pod * 0.62, 2.00, 0.17);
+            complex.add(led);
+        }
+        complex.add(leftPillar, rightPillar, truss);
+
+        // 4. Main Grandstand on the outer (northeast / -x local) side of Hamilton Straight
+        const grandstand = this._buildGrandstand(11.5, 2.6, 4);
+        grandstand.position.set(-4.6, 0, -0.8);
+        grandstand.rotation.y = Math.PI / 2;
+        complex.add(grandstand);
+
+        // 5. Silverstone Wing Pit Garages on the inner (southwest / +x local) side of pit lane
+        const pitBuilding = this._buildPitWingBuilding(10.5);
+        pitBuilding.position.set(5.4, 0, 0.4);
+        pitBuilding.rotation.y = -Math.PI / 2;
+        complex.add(pitBuilding);
+
+        this.scene.add(complex);
+    }
+
+    _buildGrandstand(length, depth, tiers) {
+        const stand = new THREE.Group();
+        const concreteMat = new THREE.MeshStandardMaterial({ color: 0x2a3240, roughness: 0.85 });
+        const seatMat = new THREE.MeshStandardMaterial({ color: 0x3c4b62, roughness: 0.7 });
+        const roofMat = new THREE.MeshStandardMaterial({ color: 0x1c2330, roughness: 0.45, metalness: 0.4 });
+        const trimMat = new THREE.MeshBasicMaterial({ color: 0xe10600 });
+
+        // Base plinth
+        const base = new THREE.Mesh(new THREE.BoxGeometry(length, 0.45, depth), concreteMat);
+        base.position.set(0, 0.22, 0);
+        stand.add(base);
+
+        // Stepped seating tiers facing the track (+z local)
+        for (let i = 0; i < tiers; i++) {
+            const tierHeight = 0.34;
+            const tierDepth = depth / tiers;
+            const step = new THREE.Mesh(
+                new THREE.BoxGeometry(length - 0.2, tierHeight, tierDepth),
+                i % 2 === 0 ? seatMat : concreteMat
+            );
+            step.position.set(0, 0.50 + i * 0.32, (depth / 2) - tierDepth * (i + 0.5));
+            stand.add(step);
+        }
+
+        // Cantilevered canopy roof + subtle red Silverstone fascia
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(length + 0.3, 0.16, depth + 0.6), roofMat);
+        roof.position.set(0, 2.45, 0.15);
+        roof.rotation.x = 0.08;
+        stand.add(roof);
+
+        const fascia = new THREE.Mesh(new THREE.BoxGeometry(length + 0.32, 0.08, 0.08), trimMat);
+        fascia.position.set(0, 2.34, depth / 2 + 0.45);
+        stand.add(fascia);
+
+        // Rear support columns
+        for (let i = -2; i <= 2; i++) {
+            const col = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.45, 0.16), concreteMat);
+            col.position.set(i * (length / 4.6), 1.22, -depth / 2 + 0.12);
+            stand.add(col);
+        }
+
+        return stand;
+    }
+
+    _buildPitWingBuilding(length) {
+        const wing = new THREE.Group();
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0x202734, roughness: 0.65, metalness: 0.25 });
+        const roofMat = new THREE.MeshStandardMaterial({ color: 0x2e3748, roughness: 0.4, metalness: 0.5 });
+        const bayMat = new THREE.MeshBasicMaterial({ color: 0x3b485e });
+
+        const body = new THREE.Mesh(new THREE.BoxGeometry(length, 1.35, 2.1), wallMat);
+        body.position.set(0, 0.68, 0);
+        wing.add(body);
+
+        // Iconic sloped Silverstone Wing roof overhang
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(length + 0.8, 0.18, 2.8), roofMat);
+        roof.position.set(0, 1.46, 0.22);
+        roof.rotation.x = -0.06;
+        wing.add(roof);
+
+        // Garage bay doors facing pit lane (+z local)
+        for (let i = -3; i <= 3; i++) {
+            const bay = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.62), bayMat);
+            bay.position.set(i * 1.38, 0.36, 1.07);
+            wing.add(bay);
+        }
+
+        return wing;
     }
 
     _buildOverlayLayer() {
@@ -477,7 +593,6 @@ export class SilverstoneTrackView {
         this.overlay.className = 'track-label-overlay';
         this.host.appendChild(this.overlay);
 
-        // Subtle static Silverstone corner labels
         CORNER_LANDMARKS.forEach((lm) => {
             const tag = document.createElement('div');
             tag.className = 'corner-label';
@@ -496,7 +611,6 @@ export class SilverstoneTrackView {
         const carbonMat = new THREE.MeshStandardMaterial({ color: 0x181d26, roughness: 0.55 });
         const tyreMat = new THREE.MeshStandardMaterial({ color: 0x111318, roughness: 0.85 });
 
-        // Main monocoque & tapered nose
         const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.24, 1.55), liveryMat);
         chassis.position.set(0, 0.24, -0.05);
         chassis.userData.carId = carId;
@@ -512,13 +626,11 @@ export class SilverstoneTrackView {
         nose.userData.carId = carId;
         group.add(nose);
 
-        // Cockpit + Halo + Roll hoop
         const cockpit = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.52), carbonMat);
         cockpit.position.set(0, 0.38, -0.05);
         cockpit.userData.carId = carId;
         group.add(cockpit);
 
-        // Front & Rear Wings
         const frontWing = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.06, 0.28), carbonMat);
         frontWing.position.set(0, 0.12, 1.24);
         frontWing.userData.carId = carId;
@@ -529,15 +641,8 @@ export class SilverstoneTrackView {
         rearWing.userData.carId = carId;
         group.add(rearWing);
 
-        // 4 wheels with Pirelli compound-colored sidewall accents
         const compoundMat = new THREE.MeshBasicMaterial({ color: COMPOUND_COLORS.MEDIUM });
-        const wheelPositions = [
-            [-0.56, 0.18, 0.78],
-            [0.56, 0.18, 0.78],
-            [-0.58, 0.19, -0.66],
-            [0.58, 0.19, -0.66]
-        ];
-        wheelPositions.forEach(([wx, wy, wz]) => {
+        [[-0.56, 0.18, 0.78], [0.56, 0.18, 0.78], [-0.58, 0.19, -0.66], [0.58, 0.19, -0.66]].forEach(([wx, wy, wz]) => {
             const tyre = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.24, 14), tyreMat);
             tyre.rotation.z = Math.PI / 2;
             tyre.position.set(wx, wy, wz);
@@ -551,9 +656,8 @@ export class SilverstoneTrackView {
             group.add(rim);
         });
 
-        // Invisible generous hitbox for easy clicking
         const hitbox = new THREE.Mesh(
-            new THREE.BoxGeometry(2.4, 1.4, 3.0),
+            new THREE.BoxGeometry(2.6, 1.5, 3.2),
             new THREE.MeshBasicMaterial({ visible: false })
         );
         hitbox.position.y = 0.5;
@@ -571,7 +675,9 @@ export class SilverstoneTrackView {
             el = document.createElement('button');
             el.type = 'button';
             el.className = 'car-float-label';
-            el.addEventListener('click', (e) => {
+            // pointerdown guarantees immediate selection even while the car moves at 60fps
+            el.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
                 e.stopPropagation();
                 if (this.onCarSelected) this.onCarSelected(car.carId);
             });
@@ -583,7 +689,12 @@ export class SilverstoneTrackView {
         const hasVeto = Boolean(car.latestReport?.activeVetoes?.length);
         el.classList.toggle('selected', car.carId === this.selectedCarId);
         el.classList.toggle('veto', hasVeto);
-        el.innerHTML = `<span class="float-dot" style="background:${dotColor}"></span>${car.driverCode}`;
+
+        const sig = `${car.driverCode}|${compound}`;
+        if (el.dataset.sig !== sig) {
+            el.dataset.sig = sig;
+            el.innerHTML = `<span class="float-dot" style="background:${dotColor}"></span>${car.driverCode}`;
+        }
     }
 
     setCameraMode(mode) {
@@ -592,7 +703,6 @@ export class SilverstoneTrackView {
             this.camera.position.set(0, 74, 0.1);
             this.camera.lookAt(0, 0, -1);
         } else {
-            // Crisp 3/4 broadcast angle showing full Silverstone silhouette cleanly
             this.camera.position.set(0, 44, 48);
             this.camera.lookAt(0, 0, -1);
         }
@@ -618,10 +728,13 @@ export class SilverstoneTrackView {
         if (!frame) return;
         const now = performance.now();
         this.isPaused = Boolean(frame.paused);
+        this.simSpeedMultiplier = Number(frame.speedMultiplier || 1.0);
 
-        // Track flag & weather visuals
         const status = frame.trackStatus;
         if (status) {
+            this.currentFlag = status.flag;
+            this.currentWetness = Number(status.wetness || 0);
+
             const flagHex = status.flag === 'RED' ? 0xe10600
                 : (status.flag === 'SC' || status.flag === 'VSC') ? 0xf5c518
                 : 0x3fb950;
@@ -664,31 +777,24 @@ export class SilverstoneTrackView {
             const compound = (car.telemetry && car.telemetry['tire.compound']) || 'MEDIUM';
             mesh.userData.compoundMaterial.color.setHex(COMPOUND_COLORS[compound] ?? COMPOUND_COLORS.MEDIUM);
 
+            const wear = Number(car.telemetry?.['tire.wear'] || 0);
+            const nominalSpeed = this._computeNominalSpeed(wear);
+
             const prev = this.carMotion.get(car.carId);
             if (!prev) {
                 this.carMotion.set(car.carId, {
                     serverProgress: car.trackProgress,
                     visualProgress: car.trackProgress,
-                    speedPerSec: 0.058, // ~17s per lap baseline
-                    lastStepMs: now,
+                    speedPerSec: nominalSpeed,
+                    lastUpdateMs: now,
                     inPit: Boolean(car.inPit),
                     pitProgress: 0.0,
                     laneOffset: ((index % 3) - 1) * 0.36
                 });
             } else {
-                let delta = car.trackProgress - prev.serverProgress;
-                if (delta < -0.5) delta += 1.0;
-
-                if (delta > 0.0005 && !car.inPit) {
-                    const dtSec = Math.max(0.08, (now - prev.lastStepMs) / 1000);
-                    const instantSpeed = Math.min(0.14, Math.max(0.015, delta / dtSec));
-                    prev.speedPerSec = prev.speedPerSec * 0.65 + instantSpeed * 0.35;
-                    prev.serverProgress = car.trackProgress;
-                    prev.lastStepMs = now;
-                } else if (this.isPaused || (status && status.flag === 'RED')) {
-                    prev.serverProgress = car.trackProgress;
-                }
-
+                prev.serverProgress = car.trackProgress;
+                prev.speedPerSec = nominalSpeed;
+                prev.lastUpdateMs = now;
                 if (car.inPit && !prev.inPit) {
                     prev.pitProgress = 0.0;
                 }
@@ -697,10 +803,22 @@ export class SilverstoneTrackView {
         });
     }
 
+    _computeNominalSpeed(wearPct) {
+        if (this.isPaused || this.currentFlag === 'RED') {
+            return 0.0;
+        }
+        // Matches SilverstoneTelemetrySimulator: 0.006 per 100ms tick = 0.060 laps/sec at 1x
+        let mult = 1.0;
+        if (this.currentFlag === 'SC' || this.currentFlag === 'VSC') mult *= 0.55;
+        if (this.currentWetness >= 30.0) mult *= 0.88;
+        mult *= Math.max(0.25, 1.0 - (wearPct / 100.0) * 0.10);
+        return 0.060 * mult * this.simSpeedMultiplier;
+    }
+
     _bindEvents() {
         window.addEventListener('resize', () => this.resize());
 
-        this.renderer.domElement.addEventListener('click', (event) => {
+        this.renderer.domElement.addEventListener('pointerdown', (event) => {
             const rect = this.renderer.domElement.getBoundingClientRect();
             this.pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
             this.pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
@@ -746,25 +864,23 @@ export class SilverstoneTrackView {
 
             if (motion.inPit) {
                 if (!this.isPaused) {
-                    motion.pitProgress = Math.min(1.0, motion.pitProgress + dt * 0.38);
+                    motion.pitProgress = Math.min(1.0, motion.pitProgress + dt * 0.42 * this.simSpeedMultiplier);
                 }
                 const pos = this.pitCurve.getPointAt(motion.pitProgress);
                 const tan = this.pitCurve.getTangentAt(motion.pitProgress).normalize();
                 mesh.position.set(pos.x, 0.03, pos.z);
                 mesh.rotation.y = Math.atan2(tan.x, tan.z);
             } else {
-                if (!this.isPaused) {
-                    // Constant-velocity dead-reckoning + gentle phase lock (eliminates lunge/brake stutter)
-                    const elapsedSinceStep = Math.min(0.6, (now - motion.lastStepMs) / 1000);
-                    const expected = (motion.serverProgress + motion.speedPerSec * elapsedSinceStep) % 1.0;
+                // Smooth deterministic velocity advance + gentle drift-correction phase lock
+                const elapsed = Math.min(0.35, (now - motion.lastUpdateMs) / 1000);
+                const expected = (motion.serverProgress + motion.speedPerSec * elapsed) % 1.0;
 
-                    motion.visualProgress = (motion.visualProgress + motion.speedPerSec * dt) % 1.0;
+                motion.visualProgress = (motion.visualProgress + motion.speedPerSec * dt) % 1.0;
 
-                    let phaseErr = expected - motion.visualProgress;
-                    if (phaseErr < -0.5) phaseErr += 1.0;
-                    if (phaseErr > 0.5) phaseErr -= 1.0;
-                    motion.visualProgress = (motion.visualProgress + phaseErr * Math.min(1.0, dt * 2.8) + 1.0) % 1.0;
-                }
+                let phaseErr = expected - motion.visualProgress;
+                if (phaseErr < -0.5) phaseErr += 1.0;
+                if (phaseErr > 0.5) phaseErr -= 1.0;
+                motion.visualProgress = (motion.visualProgress + phaseErr * Math.min(1.0, dt * 4.0) + 1.0) % 1.0;
 
                 const pos = this.trackCurve.getPointAt(motion.visualProgress);
                 const tan = this.trackCurve.getTangentAt(motion.visualProgress).normalize();
@@ -784,7 +900,6 @@ export class SilverstoneTrackView {
             }
         }
 
-        // Update corner landmarks
         for (const lm of this.landmarkEls) {
             this._projectToOverlay(lm.worldPos, lm.el, 0);
         }
