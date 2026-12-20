@@ -147,6 +147,8 @@ public final class CarAgentWorker implements Runnable {
 
         raceStore.updateTrackStatus(simulator.getTrackStatus());
         raceStore.updateCarState(snapshot);
+        assert active.get() : "Worker thread sync violation: deactivated worker "
+                + carId + " published stale snapshot to RaceControlStore";
         recordNotableEvents(report);
 
         completedCycles.incrementAndGet();
