@@ -11,6 +11,7 @@ import com.turbologic.shared.VetoedActionRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
@@ -28,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Equivalence Partitions:
  *   - matched rules: none, strategy only, safety and strategy in conflict
  *   - vetoed strategy rule: every action blocked, or only some of them
+ *   - mode under a BOOST_MODE veto: boost-type (blocked) or any other (allowed)
  *   - runtime errors: missing field, division by zero, incompatible types
  *   - reload: valid, syntax error, semantic error
  * Boundary Values:
@@ -91,6 +93,33 @@ class TurboDSLEngineTest {
                 List.of("RED_FLAG_SWAP", "FRESH_OPTIMAL"), "PIT_CALL")), report.vetoedActions());
         assertEquals(List.of("VETO", "RADIO"), actionTypes(report));
         assertEquals("PitLaneClosedVeto", report.radioMessages().get(0).ruleName());
+    }
+
+    @Test
+    void boostVetoOnAWetTrackBlocksOvertakeModeAndItsRadio() {
+        // Wetness alone triggers the veto here; low_grip is still false, so the overtake rule matches.
+        EvaluationReport report = evaluate(Map.of("track.wetness", 30, "race.gap_ahead", 0.7));
+
+        assertEquals(List.of("OvertakeModeDeployment"), report.triggeredStrategyRules());
+        assertEquals(List.of("BOOST_MODE"), report.activeVetoes());
+        assertEquals(List.of(new VetoedActionRecord("OvertakeModeDeployment", "SET_MODE",
+                List.of("OVERTAKE_MODE"), "BOOST_MODE")), report.vetoedActions());
+        assertEquals(1, report.radioMessages().size());
+        assertEquals("WetWeatherBoostAndAeroLockout", report.radioMessages().get(0).ruleName());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"BOOST_MODE, true", "BOOST, true", "OVERTAKE_MODE, true", "OVERTAKE, true",
+            "PUSH_MODE, false", "RECHARGE_SUPER_CLIP, false"})
+    void boostVetoBlocksExactlyTheBoostModes(String mode, boolean blocked) {
+        engine.reloadRules("RULE \"Veto\" TYPE SAFETY PRIORITY 2: WHEN true THEN VETO(\"BOOST_MODE\")\n"
+                + "RULE \"Mode\" TYPE STRATEGY PRIORITY 1: WHEN true THEN SET_MODE(\"" + mode
+                + "\") AND RADIO(\"go\")");
+
+        EvaluationReport report = engine.evaluate(BASELINE.asMap());
+
+        assertEquals(blocked ? 1 : 0, report.vetoedActions().size());
+        assertEquals(blocked ? 0 : 1, report.radioMessages().size());
     }
 
     @Test

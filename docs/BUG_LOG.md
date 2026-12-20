@@ -54,3 +54,50 @@ in the code to catch a regression.
 
 - `FuelReserveRoundingTest` checks all 1,136 limits, and one gram on each side of each.
 - 9 of its 10 tests failed before the fix. All 10 pass after it, along with the rest of the suite.
+
+## Bug #2: Oversized rules crash the engine with StackOverflowError
+
+| | |
+|---|---|
+| **Branch** | `bugfix/deep-nesting-crash` |
+| **Found by** | Reloading generated rules with extreme nesting |
+| **Affected code** | `TurboDSLCompiler` (parsing) and `ExpressionEvaluator` (evaluation) |
+| **Regression test** | `DeepNestingTest` |
+
+### Symptom
+
+Invalid rule text must produce diagnostics and never crash. Two kinds of oversized rule broke this:
+
+1. **Deep nesting** crashed `reloadRules` with a `StackOverflowError`.
+2. **Very long operator chains** were worse: `reloadRules` accepted them and replaced the working
+   rules, and then every call to `evaluate` crashed.
+
+### Reproduction
+
+- Reload a rule whose condition is `true` inside 1,000 pairs of brackets: the reload crashes.
+  Long runs of `NOT`, unary `-`, or `[` do the same.
+- Reload a rule whose condition is `false OR` repeated 2,000 times, then `true`: the reload
+  succeeds, and the next evaluation crashes.
+
+### Root cause
+
+The parser and the evaluator are both recursive, so their use of the call stack grows with the size
+of the expression. Nothing limited that size. A chain such as `a OR b OR c` looks flat, but its
+syntax tree is as deep as the chain is long.
+
+### Fix
+
+Both cases are now rejected during compilation with a normal diagnostic, so the previous rules stay
+active:
+
+- `NestingLimiter` stops the parser at 500 open grammar rules, which is 54 nested brackets.
+- `AstBuilder` allows at most 200 operators in one rule.
+
+We chose limits over catching `StackOverflowError` because the point of overflow depends on the
+thread, while a fixed limit always gives the same answer. Both limits are far above anything in
+`f1_strategy.turbo`.
+
+### Verification
+
+- `DeepNestingTest` checks both sides of each limit, and inputs up to 100,000 levels or operators.
+- It also runs the largest accepted rules on a thread with half the default stack size.

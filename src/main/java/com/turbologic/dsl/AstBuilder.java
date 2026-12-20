@@ -19,7 +19,14 @@ import java.util.Set;
  */
 final class AstBuilder extends TurboDSLBaseVisitor<Expr> {
 
+    /**
+     * A chain such as {@code a OR b OR c} becomes a tree as deep as the chain is long, and
+     * evaluating it is recursive. This limit keeps that recursion well within the call stack.
+     */
+    private static final int MAX_OPERATORS_PER_RULE = 200;
+
     private final List<SyntaxDiagnostic> diagnostics;
+    private int operatorsInRule;
 
     AstBuilder(List<SyntaxDiagnostic> diagnostics) {
         this.diagnostics = diagnostics;
@@ -40,13 +47,19 @@ final class AstBuilder extends TurboDSLBaseVisitor<Expr> {
     }
 
     private Rule buildRule(TurboDSLParser.RuleDeclContext ctx) {
+        operatorsInRule = 0;
         Rule.Type type = Rule.Type.valueOf(ctx.ruleKind().getText());
         List<Rule.Action> actions = new ArrayList<>();
         for (TurboDSLParser.ActionCallContext call : ctx.actionList().actionCall()) {
             buildAction(call, type, actions);
         }
-        return new Rule(unquote(ctx.STRING().getText()), type,
+        Rule rule = new Rule(unquote(ctx.STRING().getText()), type,
                 parsePriority(ctx.NUMBER().getSymbol()), visit(ctx.expr()), actions);
+        if (operatorsInRule > MAX_OPERATORS_PER_RULE) {
+            report(ctx.getStart(), "Rule has too many operators: " + operatorsInRule
+                    + " (at most " + MAX_OPERATORS_PER_RULE + ")");
+        }
+        return rule;
     }
 
     private void buildAction(TurboDSLParser.ActionCallContext call, Rule.Type ruleType,
@@ -155,6 +168,7 @@ final class AstBuilder extends TurboDSLBaseVisitor<Expr> {
      * The children of {@code ctx} alternate: operand, operator, operand, operator, and so on.
      */
     private Expr foldLeft(ParserRuleContext ctx, List<? extends ParserRuleContext> operands) {
+        operatorsInRule += operands.size() - 1;
         Expr result = visit(operands.get(0));
         for (int i = 1; i < operands.size(); i++) {
             Operator operator = Operator.fromSymbol(ctx.getChild(2 * i - 1).getText());

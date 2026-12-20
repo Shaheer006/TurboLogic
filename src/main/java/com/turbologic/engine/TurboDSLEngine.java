@@ -37,6 +37,11 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class TurboDSLEngine implements RuleEngine {
 
     private static final String PIT_CALL = "PIT_CALL";
+    private static final String BOOST_MODE = "BOOST_MODE";
+
+    /** Every mode that deploys extra electrical power; a BOOST_MODE veto blocks all of them. */
+    private static final Set<String> BOOST_MODES =
+            Set.of(BOOST_MODE, "BOOST", "OVERTAKE_MODE", "OVERTAKE");
 
     private final AtomicReference<Program> active;
 
@@ -81,6 +86,8 @@ public final class TurboDSLEngine implements RuleEngine {
      * <p><b>Postconditions:</b> actions are listed in execution order: SAFETY before STRATEGY,
      * each by descending priority. SAFETY actions are never vetoed. If any action of a STRATEGY
      * rule is vetoed, that rule's radio calls are dropped but its other actions still run.
+     * A mode veto blocks the mode of the same name, and {@code BOOST_MODE} also blocks
+     * {@code BOOST}, {@code OVERTAKE_MODE}, and {@code OVERTAKE}.
      */
     @Override
     public EvaluationReport evaluate(Map<String, Object> telemetrySnapshot)
@@ -110,11 +117,12 @@ public final class TurboDSLEngine implements RuleEngine {
 
         // Step 3: run the STRATEGY rules against the complete veto set.
         for (FiredRule rule : strategy) {
-            boolean conflicting = rule.actions().stream().anyMatch(a -> isBlocked(a, vetoes));
+            boolean conflicting = rule.actions().stream().anyMatch(a -> blockingVeto(a, vetoes) != null);
             for (ActionRecord action : rule.actions()) {
-                if (isBlocked(action, vetoes)) {
+                String veto = blockingVeto(action, vetoes);
+                if (veto != null) {
                     vetoed.add(new VetoedActionRecord(action.ruleName(), action.actionType(),
-                            action.arguments(), vetoTokenFor(action)));
+                            action.arguments(), veto));
                 } else if (!(conflicting && isType(action, ActionType.RADIO))) {
                     execute(action, executed, radio);
                 }
@@ -206,18 +214,21 @@ public final class TurboDSLEngine implements RuleEngine {
         }
     }
 
-    private static boolean isBlocked(ActionRecord action, Set<String> vetoes) {
-        String token = vetoTokenFor(action);
-        return token != null && vetoes.contains(token);
-    }
-
-    /** Returns the veto that would block this action, or null if nothing can block it. */
-    private static String vetoTokenFor(ActionRecord action) {
+    /** Returns the active veto that blocks this action, or null if the action may run. */
+    private static String blockingVeto(ActionRecord action, Set<String> vetoes) {
         if (isType(action, ActionType.PROPOSE_PIT)) {
-            return PIT_CALL;
+            return vetoes.contains(PIT_CALL) ? PIT_CALL : null;
         }
-        // A mode is blocked by a veto of the same name.
-        return isType(action, ActionType.SET_MODE) ? action.arguments().get(0) : null;
+        if (isType(action, ActionType.SET_MODE)) {
+            String mode = action.arguments().get(0);
+            if (vetoes.contains(mode)) {
+                return mode;
+            }
+            if (BOOST_MODES.contains(mode) && vetoes.contains(BOOST_MODE)) {
+                return BOOST_MODE;
+            }
+        }
+        return null;
     }
 
     private static boolean isType(ActionRecord action, ActionType type) {

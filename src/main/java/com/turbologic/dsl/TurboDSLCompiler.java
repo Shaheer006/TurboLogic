@@ -3,6 +3,7 @@ package com.turbologic.dsl;
 import com.turbologic.shared.SyntaxDiagnostic;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
+import org.antlr.v4.runtime.misc.ParseCancellationException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -40,8 +41,14 @@ public final class TurboDSLCompiler {
         TurboDSLParser parser = new TurboDSLParser(new CommonTokenStream(lexer));
         parser.removeErrorListeners();
         parser.addErrorListener(listener);
+        parser.addParseListener(new NestingLimiter(diagnostics));
 
-        TurboDSLParser.ProgramContext tree = parser.program();
+        TurboDSLParser.ProgramContext tree;
+        try {
+            tree = parser.program();
+        } catch (ParseCancellationException e) {
+            return new CompilationResult(Optional.empty(), diagnostics); // reported by NestingLimiter
+        }
         if (!diagnostics.isEmpty()) {
             return new CompilationResult(Optional.empty(), diagnostics); // the tree may have gaps
         }
