@@ -435,7 +435,7 @@ html, body {
     font-family: var(--font-mono);
     font-size: 11px;
     font-weight: 700;
-    padding: 1px 6px;
+    padding: 3px 8px;
     border: 1px solid var(--border-strong);
     color: var(--ink-secondary);
 }
@@ -450,7 +450,7 @@ html, body {
     color: var(--ink-primary);
     background: var(--bg-recessed);
     border: 1px solid var(--border-strong);
-    padding: 7px 9px;
+    padding: 8px 10px;
     line-height: 1.4;
 }
 
@@ -520,7 +520,7 @@ html, body {
     font-family: var(--font-mono);
     font-size: 11px;
     font-weight: 600;
-    padding: 2px 7px;
+    padding: 4px 8px;
     cursor: pointer;
 }
 
@@ -538,7 +538,7 @@ html, body {
 .metric-cell {
     background: var(--bg-recessed);
     border: 1px solid var(--border-hairline);
-    padding: 5px 7px;
+    padding: 7px 9px;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -744,7 +744,7 @@ html, body {
     color: var(--ink-secondary);
     background: var(--bg-recessed);
     border-left: 2px solid var(--border-strong);
-    padding: 6px 8px;
+    padding: 8px 10px;
 }
 
 /* Sharp Red Safety Veto Alert */
@@ -785,7 +785,7 @@ html, body {
     color: var(--ink-primary);
     background: var(--bg-recessed);
     border: 1px solid var(--border-hairline);
-    padding: 6px 8px;
+    padding: 8px 10px;
     display: flex;
     flex-direction: column;
     gap: 3px;
@@ -794,7 +794,7 @@ html, body {
 .engineer-radio {
     font-size: 12px;
     color: var(--ink-secondary);
-    padding: 4px 6px;
+    padding: 8px 10px;
     background: var(--bg-recessed);
     border-left: 2px solid var(--border-strong);
 }
@@ -820,7 +820,7 @@ html, body {
 .scenario-preview-strip {
     background: var(--bg-recessed);
     border-top: 1px solid var(--border-hairline);
-    padding: 5px 14px;
+    padding: 7px 14px;
     font-family: var(--font-mono);
     font-size: 11px;
     color: var(--ink-secondary);

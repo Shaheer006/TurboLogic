@@ -236,6 +236,58 @@ class PitWallApiTest {
     }
 
     /**
+     * Equivalence Partitions &amp; Boundary Values: verifies playback speed multiplier
+     * ({@code SET_SPEED}), explicit track flags ({@code SET_FLAG}), composable car injectors,
+     * and curated 1-click demo presets ({@code APPLY_SCENARIO}).
+     */
+    @Test
+    void speedMultiplierCarInjectorsAndDemoPresetsWorkAndRejectInvalidInputs() throws Exception {
+        HttpResponse<String> speed2x = post("/api/scenario", "{\"action\":\"SET_SPEED\",\"value\":2.0}");
+        assertEquals(200, speed2x.statusCode());
+        assertEquals(2.0, mapper.readTree(speed2x.body()).path("speedMultiplier").asDouble(), 1e-6);
+        assertEquals(400, post("/api/scenario", "{\"action\":\"SET_SPEED\",\"value\":10.0}").statusCode());
+
+        HttpResponse<String> vscFlag = post("/api/scenario", "{\"action\":\"SET_FLAG\",\"value\":\"VSC\"}");
+        assertEquals(200, vscFlag.statusCode());
+        assertEquals("VSC", mapper.readTree(vscFlag.body()).path("trackStatus").path("flag").asText());
+
+        // Composable car injectors
+        assertEquals(200, post("/api/scenario", "{\"action\":\"HIGH_WEAR\",\"carId\":\"CAR-01\"}").statusCode());
+        assertEquals(200, post("/api/scenario", "{\"action\":\"STINT_CAP\",\"carId\":\"CAR-01\"}").statusCode());
+        assertEquals(200, post("/api/scenario", "{\"action\":\"RIVAL_OVERCUT\",\"carId\":\"CAR-01\"}").statusCode());
+        assertEquals(200, post("/api/scenario", "{\"action\":\"LOW_ERS\",\"carId\":\"CAR-01\"}").statusCode());
+        assertEquals(200, post("/api/scenario", "{\"action\":\"RESTORE_CAR\",\"carId\":\"CAR-01\"}").statusCode());
+
+        // Curated Demo Presets
+        HttpResponse<String> s04 = post("/api/scenario",
+                "{\"action\":\"APPLY_SCENARIO\",\"carId\":\"CAR-01\",\"value\":\"S04_PIT_CLOSED_RED_FLAG\"}");
+        assertEquals(200, s04.statusCode());
+        JsonNode s04Json = mapper.readTree(s04.body());
+        assertEquals("RED", s04Json.path("trackStatus").path("flag").asText());
+        assertFalse(s04Json.path("trackStatus").path("pitOpen").asBoolean());
+
+        assertEquals(200, post("/api/scenario",
+                "{\"action\":\"APPLY_SCENARIO\",\"carId\":\"CAR-01\",\"value\":\"S03_FUEL_VETO_OVERCUT\"}").statusCode());
+        assertEquals(200, post("/api/scenario",
+                "{\"action\":\"APPLY_SCENARIO\",\"carId\":\"CAR-01\",\"value\":\"S06_PUNCTURE_FUSION\"}").statusCode());
+        assertEquals(200, post("/api/scenario",
+                "{\"action\":\"APPLY_SCENARIO\",\"carId\":\"CAR-01\",\"value\":\"S08_TWO_COMPOUND\"}").statusCode());
+        assertEquals(200, post("/api/scenario",
+                "{\"action\":\"APPLY_SCENARIO\",\"carId\":\"CAR-01\",\"value\":\"S09_HEAVY_RAIN\"}").statusCode());
+
+        HttpResponse<String> reset = post("/api/scenario",
+                "{\"action\":\"APPLY_SCENARIO\",\"carId\":\"CAR-01\",\"value\":\"RESET_CLEAN\"}");
+        assertEquals(200, reset.statusCode());
+        JsonNode resetJson = mapper.readTree(reset.body());
+        assertEquals("GREEN", resetJson.path("trackStatus").path("flag").asText());
+        assertTrue(resetJson.path("trackStatus").path("pitOpen").asBoolean());
+        assertEquals(1.0, resetJson.path("speedMultiplier").asDouble(), 1e-6);
+
+        assertEquals(400, post("/api/scenario",
+                "{\"action\":\"APPLY_SCENARIO\",\"carId\":\"CAR-01\",\"value\":\"NO_SUCH_PRESET\"}").statusCode());
+    }
+
+    /**
      * Equivalence Partitions: verifies {@code GET /api/rules} and {@code POST /api/rules/reload}
      * hot-swap on valid TurboDSL and structured line/column error rejection on invalid syntax
      * without interrupting the live race.
