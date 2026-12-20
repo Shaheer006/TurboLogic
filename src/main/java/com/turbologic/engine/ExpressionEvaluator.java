@@ -16,6 +16,9 @@ import java.util.List;
  */
 final class ExpressionEvaluator {
 
+    /** Far below any sensor's resolution, far above the rounding error of telemetry-sized doubles. */
+    private static final double TOLERANCE = 1e-9;
+
     private final RaceStateContext context;
 
     ExpressionEvaluator(RaceStateContext context) {
@@ -52,10 +55,10 @@ final class ExpressionEvaluator {
             case EQ -> areEqual(left, right);
             case NEQ -> !areEqual(left, right);
             case IN -> contains(right, left);
-            case LT -> asNumber(left) < asNumber(right);
-            case LTE -> asNumber(left) <= asNumber(right);
-            case GT -> asNumber(left) > asNumber(right);
-            case GTE -> asNumber(left) >= asNumber(right);
+            case LT -> compare(asNumber(left), asNumber(right)) < 0;
+            case LTE -> compare(asNumber(left), asNumber(right)) <= 0;
+            case GT -> compare(asNumber(left), asNumber(right)) > 0;
+            case GTE -> compare(asNumber(left), asNumber(right)) >= 0;
             case ADD -> asNumber(left) + asNumber(right);
             case SUBTRACT -> asNumber(left) - asNumber(right);
             case MULTIPLY -> asNumber(left) * asNumber(right);
@@ -71,6 +74,19 @@ final class ExpressionEvaluator {
         return dividend / divisor;
     }
 
+    /**
+     * Compares two numbers, returning a negative, zero, or positive result.
+     *
+     * <p>Numbers closer than {@link #TOLERANCE} count as equal. Without this, 2.2 + 1.2 would
+     * be greater than 3.4, because doubles cannot store most decimal fractions exactly.
+     */
+    private static int compare(double left, double right) {
+        int result = Math.abs(left - right) < TOLERANCE ? 0 : Double.compare(left, right);
+        assert result == 0 || Math.abs(left - right) >= TOLERANCE
+                : left + " and " + right + " differ only by rounding error";
+        return result;
+    }
+
     private static boolean contains(Object list, Object wanted) {
         if (!(list instanceof List<?> elements)) {
             throw new TurboEvaluationException("IN needs a list on its right side, got: " + list);
@@ -80,7 +96,7 @@ final class ExpressionEvaluator {
 
     private static boolean areEqual(Object left, Object right) {
         if (left instanceof Number a && right instanceof Number b) {
-            return a.doubleValue() == b.doubleValue(); // so that Integer 20 equals Double 20.0
+            return compare(a.doubleValue(), b.doubleValue()) == 0; // so Integer 20 equals Double 20.0
         }
         if ((left instanceof String && right instanceof String)
                 || (left instanceof Boolean && right instanceof Boolean)) {
