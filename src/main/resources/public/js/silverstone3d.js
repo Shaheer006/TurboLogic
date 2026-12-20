@@ -864,10 +864,19 @@ export class SilverstoneTrackView {
 
             if (motion.inPit) {
                 if (!this.isPaused) {
-                    motion.pitProgress = Math.min(1.0, motion.pitProgress + dt * 0.42 * this.simSpeedMultiplier);
+                    motion.pitProgress = Math.min(1.0, motion.pitProgress + (dt / 4.5) * this.simSpeedMultiplier);
                 }
-                const pos = this.pitCurve.getPointAt(motion.pitProgress);
-                const tan = this.pitCurve.getTangentAt(motion.pitProgress).normalize();
+                // 3-phase realistic pit stop: entry (0..0.40) -> pit-box hold (0.40..0.68) -> exit (0.68..1.0)
+                let curveT;
+                if (motion.pitProgress < 0.40) {
+                    curveT = (motion.pitProgress / 0.40) * 0.48;
+                } else if (motion.pitProgress < 0.68) {
+                    curveT = 0.48;
+                } else {
+                    curveT = 0.48 + ((motion.pitProgress - 0.68) / 0.32) * 0.52;
+                }
+                const pos = this.pitCurve.getPointAt(Math.min(1.0, curveT));
+                const tan = this.pitCurve.getTangentAt(Math.min(1.0, curveT)).normalize();
                 mesh.position.set(pos.x, 0.03, pos.z);
                 mesh.rotation.y = Math.atan2(tan.x, tan.z);
             } else {

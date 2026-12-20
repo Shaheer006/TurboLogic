@@ -9,20 +9,26 @@
 import { SilverstoneTrackView } from './silverstone3d.js';
 
 const DEMO_DESCRIPTIONS = {
+    S06_PUNCTURE_FUSION:
+        'S06 · Drops tyre pressure to 15.5 psi + sends driver puncture radio → Watch Perceive → Reason → Verify → 4.5s Pit Box tyre swap.',
     S03_FUEL_VETO_OVERCUT:
         'S03 · Drops fuel -1.4 kg short while rival rejoins traffic → Watch TurboDSL VETO PUSH_MODE and silence strategy radio while keeping HOLD_POSITION.',
     S04_PIT_CLOSED_RED_FLAG:
         'S04 · Sets RED FLAG + PIT LANE CLOSED on 12-lap tyres → Watch PIT_CALL Safety Veto block Red Flag free tyre swap and silence strategy radio.',
-    S06_PUNCTURE_FUSION:
-        'S06 · Drops tyre pressure to 15.5 psi + sends driver puncture radio through RadioInterpreter → Watch Perceive → Reason → Verify → Emergency Pit Box swap.',
+    S01_UNDERCUT:
+        'S01 · Sets 70% worn Mediums within 1.7s of car ahead with clean exit → Fires CleanAirUndercutAttack + RecursivePitPlanner stop window.',
     S07_STINT_CAP:
         'S07 · Sets Pirelli mandatory 27-lap cap at 26/27 laps → Triggers both MandatoryStintCapInvariant and RecursivePitPlanner immediate box call.',
     S08_TWO_COMPOUND:
         'S08 · Jumps to Lap 49/52 with only 1 dry compound used → Forces FIA Two-Compound compliance stop onto an alternate dry slick.',
     S09_HEAVY_RAIN:
         'S09 · Starts 48% Silverstone rain shower on slick tyres → Watch BOOST_MODE Safety Veto + WetCrossoverToIntermediates box call.',
-    S01_UNDERCUT:
-        'S01 · Sets 70% worn Mediums within 1.7s of car ahead with clean exit → Fires CleanAirUndercutAttack + RecursivePitPlanner stop window.',
+    S10_SC_CHEAP_STOP:
+        'S10 · Deploys Safety Car with 56% worn Mediums → Triggers SafetyCarCheapStopWindow + RecursivePitPlanner cheap stop onto Hards.',
+    S11_OVERTAKE_ATTACK:
+        'S11 · Closes gap ahead to 0.68s with 76% ERS on Green track → Fires pure on-track OvertakeModeDeployment (no pit stop).',
+    S12_GRAINING_STAY_OUT:
+        'S12 · Driver radios "Front tyres graining!" while temps & wear are healthy → Engine cross-checks sensors and orders STAY OUT · Manage Graining.',
     RESET_CLEAN:
         'Reset · Restores dry GREEN Silverstone track, open pit lane, 1x speed, and healthy telemetry across all active cars.'
 };
@@ -45,6 +51,8 @@ const state = {
     trackView: null,
     studioModule: null,
     carChipEls: new Map(),
+    customSelects: new Map(),
+    lastOrderByCar: new Map(),
     drawerOpen: false,
     ws: null,
     sse: null
@@ -118,10 +126,103 @@ const el = {
 
 function init() {
     setupTabs();
+    setupCustomDropdowns();
     setupTrackView();
     setupControls();
     fetchInitialState();
     connectWebSocket();
+}
+
+/**
+ * Replaces native OS <select> popups with sleek dark Pit-Wall upward-opening menus
+ * while keeping underlying <select> elements synced for value/change events.
+ */
+function setupCustomDropdowns() {
+    const closeAll = () => {
+        for (const entry of state.customSelects.values()) {
+            entry.wrapper.classList.remove('open');
+            entry.trigger.setAttribute('aria-expanded', 'false');
+        }
+    };
+
+    document.querySelectorAll('select.pw-select').forEach((selectEl) => {
+        selectEl.classList.add('pw-select-hidden');
+
+        const wrapper = document.createElement('div');
+        wrapper.className = 'pw-dd'
+            + (selectEl.classList.contains('pw-select-wide') ? ' pw-dd-wide' : '')
+            + (selectEl.closest('.control-group-right') ? ' align-right' : '');
+
+        const trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'pw-dd-trigger';
+        trigger.setAttribute('aria-haspopup', 'listbox');
+        trigger.setAttribute('aria-expanded', 'false');
+        trigger.innerHTML = '<span class="pw-dd-label"></span><span class="pw-dd-caret">▴</span>';
+
+        const menu = document.createElement('div');
+        menu.className = 'pw-dd-menu';
+        menu.setAttribute('role', 'listbox');
+
+        const optionButtons = [];
+        Array.from(selectEl.options).forEach((opt) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'pw-dd-option';
+            btn.dataset.value = opt.value;
+            btn.innerHTML = `<span class="pw-dd-dot"></span><span>${escapeHtml(opt.textContent)}</span>`;
+            btn.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (selectEl.value !== opt.value) {
+                    selectEl.value = opt.value;
+                    selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                syncCustomSelect(selectEl);
+                closeAll();
+            });
+            menu.appendChild(btn);
+            optionButtons.push(btn);
+        });
+
+        trigger.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const wasOpen = wrapper.classList.contains('open');
+            closeAll();
+            if (!wasOpen) {
+                wrapper.classList.add('open');
+                trigger.setAttribute('aria-expanded', 'true');
+            }
+        });
+
+        wrapper.appendChild(trigger);
+        wrapper.appendChild(menu);
+        selectEl.parentNode.insertBefore(wrapper, selectEl.nextSibling);
+
+        state.customSelects.set(selectEl, {
+            wrapper,
+            trigger,
+            labelEl: trigger.querySelector('.pw-dd-label'),
+            optionButtons
+        });
+        syncCustomSelect(selectEl);
+    });
+
+    document.addEventListener('pointerdown', () => closeAll());
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeAll();
+    });
+}
+
+function syncCustomSelect(selectEl) {
+    const entry = state.customSelects.get(selectEl);
+    if (!entry) return;
+    const selectedOpt = selectEl.options[selectEl.selectedIndex];
+    entry.labelEl.textContent = selectedOpt ? selectedOpt.textContent : selectEl.value;
+    entry.optionButtons.forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.value === selectEl.value);
+    });
 }
 
 function setupTabs() {
@@ -239,6 +340,9 @@ function setupControls() {
 
     el.ctrlDemoRun.addEventListener('click', async () => {
         const scenarioId = el.ctrlDemoSelect.value;
+        if (scenarioId === 'RESET_CLEAN') {
+            state.lastOrderByCar.clear();
+        }
         const frame = await postJson('/api/scenario', {
             action: 'APPLY_SCENARIO',
             carId: state.selectedCarId,
@@ -366,8 +470,9 @@ function renderHeaderAndControls(frame) {
 
     el.advisorToggle.checked = Boolean(frame.middleAdvisorEnabled);
 
-    if (document.activeElement !== el.ctrlFlag && el.ctrlFlag.value !== status.flag) {
+    if (el.ctrlFlag.value !== status.flag) {
         el.ctrlFlag.value = status.flag;
+        syncCustomSelect(el.ctrlFlag);
     }
 
     el.ctrlRain.classList.toggle('active', status.wetness >= 30);
@@ -377,15 +482,15 @@ function renderHeaderAndControls(frame) {
     el.ctrlPlayPause.classList.toggle('active', Boolean(frame.paused));
 
     const speedStr = String(frame.speedMultiplier ?? 1).replace(/\.0$/, '');
-    if (document.activeElement !== el.ctrlSpeed && el.ctrlSpeed.value !== speedStr) {
+    if (el.ctrlSpeed.value !== speedStr) {
         el.ctrlSpeed.value = speedStr;
+        syncCustomSelect(el.ctrlSpeed);
     }
 
     const carCount = (frame.cars || []).length;
-    if (carCount >= 2 && carCount <= 8
-            && document.activeElement !== el.ctrlCarCount
-            && Number(el.ctrlCarCount.value) !== carCount) {
+    if (carCount >= 2 && carCount <= 8 && Number(el.ctrlCarCount.value) !== carCount) {
         el.ctrlCarCount.value = String(carCount);
+        syncCustomSelect(el.ctrlCarCount);
     }
 }
 
@@ -517,26 +622,40 @@ function renderAgenticPipeline(car, middleAdvisorEnabled) {
         el.vetoAlertBox.classList.add('hidden');
     }
 
-    // Stage 4: Act (human-formatted pit-wall commands & engineer radio)
+    // Stage 4: Act (live commands + sticky last executed order so resolved actions stay readable)
     const executed = (report.executedActions || []).filter((a) => a.actionType !== 'RADIO');
-    el.actCommands.innerHTML = '';
-    if (executed.length > 0) {
-        executed.forEach((a) => {
-            const row = document.createElement('div');
-            row.textContent = formatActionRecord(a.actionType, a.arguments);
-            el.actCommands.appendChild(row);
-        });
-    } else {
-        el.actCommands.textContent = 'HOLD TRACK POSITION · Balanced Mode';
-    }
-
     const radioMessages = report.radioMessages || [];
-    if (radioMessages.length > 0) {
-        el.actRadio.innerHTML = radioMessages
-            .map((m) => `<strong>ENGINEER → ${escapeHtml(car.driverCode)}:</strong> "${escapeHtml(m.message)}"`)
-            .join('<br>');
+
+    if (executed.length > 0 || radioMessages.length > 0) {
+        const commandLines = executed.length > 0
+            ? executed.map((a) => formatActionRecord(a.actionType, a.arguments))
+            : ['HOLD TRACK POSITION · Balanced Mode'];
+        const radioLines = radioMessages.map(
+            (m) => `<strong>ENGINEER → ${escapeHtml(car.driverCode)}:</strong> "${escapeHtml(m.message)}"`
+        );
+        state.lastOrderByCar.set(car.carId, {
+            lap: car.lap,
+            commands: commandLines,
+            radioHtml: radioLines.join('<br>')
+        });
+
+        el.actCommands.innerHTML =
+            `<div class="act-stamp text-ok">ACTIVE ORDER · LAP ${car.lap}</div>`
+            + commandLines.map((l) => `<div>${escapeHtml(l)}</div>`).join('');
+        el.actRadio.innerHTML = radioLines.length > 0
+            ? radioLines.join('<br>')
+            : 'Silent execution (no engineer radio call required).';
     } else {
-        el.actRadio.textContent = 'No engineer radio transmission this cycle.';
+        const prior = state.lastOrderByCar.get(car.carId);
+        if (prior) {
+            el.actCommands.innerHTML =
+                `<div class="act-stamp">LAST EXECUTED ORDER · LAP ${prior.lap} (RESOLVED)</div>`
+                + prior.commands.map((l) => `<div>${escapeHtml(l)}</div>`).join('');
+            el.actRadio.innerHTML = prior.radioHtml || 'No engineer radio recorded for last order.';
+        } else {
+            el.actCommands.textContent = 'HOLD TRACK POSITION · Balanced Mode';
+            el.actRadio.textContent = 'No engineer radio transmission yet.';
+        }
     }
 
     // Plain-English Live Agentic Summary

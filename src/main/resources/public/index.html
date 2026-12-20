@@ -258,13 +258,16 @@
                 <div class="control-group">
                     <span class="control-group-lbl">DEMO</span>
                     <select id="ctrl-demo-select" class="pw-select pw-select-wide" aria-label="Demo Scenario Preset">
-                        <option value="S03_FUEL_VETO_OVERCUT">S03 · Fuel Veto blocks Overcut Push</option>
-                        <option value="S04_PIT_CLOSED_RED_FLAG">S04 · Pit Closed blocks Red Flag Swap</option>
-                        <option value="S06_PUNCTURE_FUSION">S06 · Puncture Radio + Pressure Fusion</option>
-                        <option value="S07_STINT_CAP">S07 · Qatar 27-Lap Mandatory Stint Cap</option>
-                        <option value="S08_TWO_COMPOUND">S08 · Late-Race 2-Compound Compliance</option>
-                        <option value="S09_HEAVY_RAIN">S09 · Heavy Rain Wet Crossover</option>
-                        <option value="S01_UNDERCUT">S01 · Clean-Air Undercut Window</option>
+                        <option value="S06_PUNCTURE_FUSION">S06 · Puncture Detected → Auto Emergency Pit</option>
+                        <option value="S03_FUEL_VETO_OVERCUT">S03 · Low Fuel Veto → Blocks Overcut Push</option>
+                        <option value="S04_PIT_CLOSED_RED_FLAG">S04 · Pit Lane Closed → Blocks Red Flag Swap</option>
+                        <option value="S01_UNDERCUT">S01 · Worn Tyres (70%) → Auto Undercut Pit</option>
+                        <option value="S07_STINT_CAP">S07 · Stint Cap Reached → Mandatory Pit</option>
+                        <option value="S08_TWO_COMPOUND">S08 · Late Race (1 Compound) → Mandatory Swap</option>
+                        <option value="S09_HEAVY_RAIN">S09 · Heavy Rain → Boost Veto + Box Inters</option>
+                        <option value="S10_SC_CHEAP_STOP">S10 · Safety Car → Cheap Pit Stop Window</option>
+                        <option value="S11_OVERTAKE_ATTACK">S11 · Gap &lt; 1.0s → Auto Overtake Mode</option>
+                        <option value="S12_GRAINING_STAY_OUT">S12 · Graining Radio → Sensor Check: Stay Out</option>
                         <option value="RESET_CLEAN">Reset · Clean Dry Silverstone Race</option>
                     </select>
                     <button id="ctrl-demo-run" class="btn-primary" type="button">RUN</button>
@@ -291,7 +294,7 @@
                 </div>
             </div>
             <div id="demo-scenario-preview" class="scenario-preview-strip">
-                S03 · Drops fuel -1.4 kg short while rival rejoins traffic → Watch TurboDSL VETO PUSH_MODE and silence strategy radio while keeping HOLD_POSITION.
+                S06 · Drops pressure to 15.5 psi + sends driver puncture radio → Watch Perceive → Reason → Verify → 4.5s Pit Box swap.
             </div>
         </footer>
     </main>
